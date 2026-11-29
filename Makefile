@@ -11,7 +11,7 @@ help:
 	@echo "  make restart  Restart all containers"
 	@echo "  make ps       Show container status"
 	@echo "  make logs     Follow container logs"
-	@echo "  make test     Run auth-service tests"
+	@echo "  make test     Run all service tests"
 	@echo "  make down     Stop containers"
 
 config:
@@ -33,7 +33,9 @@ logs:
 	$(COMPOSE) logs -f
 
 test:
-	cd services/auth-service && ./mvnw test
+	cd services/auth-service && bash ./mvnw test
+	cd services/incident-service && bash ../auth-service/mvnw -f pom.xml test
+	cd services/geolocation-service && bash ../auth-service/mvnw -f pom.xml test
 
 down:
 	$(COMPOSE) down

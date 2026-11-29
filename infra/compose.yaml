@@ -2,7 +2,7 @@ name: resqnow
 
 services:
   postgres-resqnow:
-    image: postgres:16-alpine
+    image: postgis/postgis:16-3.4-alpine
     container_name: postgres-resqnow
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-resqnow_db}
@@ -12,6 +12,7 @@ services:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_resqnow_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-resqnow_db}"]
       interval: 5s
@@ -39,6 +40,29 @@ services:
     networks:
       - app-network
 
+  # Also provisions databases when reusing an existing PostgreSQL volume, where
+  # docker-entrypoint-initdb.d scripts are not run again.
+  postgres-databases:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: postgres-databases
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        for database in resqnow_auth resqnow_incident resqnow_geolocation; do
+          if ! psql -h postgres-resqnow -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$$database'" | grep -q 1; then
+            psql -h postgres-resqnow -U "$$POSTGRES_USER" -d postgres -c "CREATE DATABASE \"$$database\""
+          fi
+        done
+    depends_on:
+      postgres-resqnow:
+        condition: service_healthy
+    networks:
+      - app-network
+
   auth-service:
     build:
       context: ../services/auth-service
@@ -46,7 +70,7 @@ services:
     container_name: auth-service
     restart: unless-stopped
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-resqnow:5432/${POSTGRES_DB:-resqnow_db}
+      DB_URL: jdbc:postgresql://postgres-resqnow:5432/resqnow_auth
       DB_USERNAME: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       REDIS_HOST: redis
@@ -60,10 +84,68 @@ services:
     depends_on:
       postgres-resqnow:
         condition: service_healthy
+      postgres-databases:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8081/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - app-network
+
+  incident-service:
+    build:
+      context: ../services/incident-service
+      dockerfile: Dockerfile
+    container_name: incident-service
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://postgres-resqnow:5432/resqnow_incident
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      JWT_SECRET: ${JWT_SECRET:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+      JWT_ISSUER: resqnow-auth
+    ports:
+      - "${INCIDENT_PORT:-8082}:8082"
+    depends_on:
+      postgres-resqnow:
+        condition: service_healthy
+      postgres-databases:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8082/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - app-network
+
+  geolocation-service:
+    build:
+      context: ../services/geolocation-service
+      dockerfile: Dockerfile
+    container_name: geolocation-service
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://postgres-resqnow:5432/resqnow_geolocation
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      JWT_SECRET: ${JWT_SECRET:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+      JWT_ISSUER: resqnow-auth
+    ports:
+      - "${GEOLOCATION_PORT:-8083}:8083"
+    depends_on:
+      postgres-resqnow:
+        condition: service_healthy
+      postgres-databases:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8083/actuator/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -90,6 +172,10 @@ services:
       - ./kong/kong.yml:/kong/kong.yml:ro
     depends_on:
       auth-service:
+        condition: service_healthy
+      incident-service:
+        condition: service_healthy
+      geolocation-service:
         condition: service_healthy
     networks:
       - app-network
