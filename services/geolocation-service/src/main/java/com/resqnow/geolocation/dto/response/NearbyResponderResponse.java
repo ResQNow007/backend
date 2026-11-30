@@ -4,6 +4,8 @@ import java.util.UUID;
 
 public record NearbyResponderResponse(
     UUID responderId,
-    double distanceMeters
+    double distanceMeters,
+    Double latitude,
+    Double longitude
 ) {
 }

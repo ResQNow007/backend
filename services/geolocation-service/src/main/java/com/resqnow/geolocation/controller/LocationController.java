@@ -44,7 +44,7 @@ public class LocationController {
     }
 
     @GetMapping("/responders/nearby")
-    @PreAuthorize("hasAnyRole('RESPONDER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('USER', 'RESPONDER', 'ADMIN')")
     public ResponseEntity<NearbyRespondersResponse> findNearbyResponders(
         @RequestParam @NotNull @DecimalMin("-90.0") @DecimalMax("90.0") Double latitude,
         @RequestParam @NotNull @DecimalMin("-180.0") @DecimalMax("180.0") Double longitude,

@@ -36,7 +36,7 @@ plugins:
   - name: cors
     config:
       origins:
-        - http://localhost:5173
+        - "*"
       methods:
         - GET
         - POST
@@ -48,6 +48,9 @@ plugins:
         - Accept
         - Authorization
         - Content-Type
+        - X-Device-Id
+        - X-Device-Name
+        - X-Platform
       exposed_headers:
         - Authorization
       credentials: true

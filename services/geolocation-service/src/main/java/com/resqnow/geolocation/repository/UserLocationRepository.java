@@ -14,6 +14,8 @@ public interface UserLocationRepository extends JpaRepository<UserLocation, UUID
 
     @Query(value = """
         SELECT ul.user_id AS "responderId",
+               ST_Y(ul.location::geometry) AS "latitude",
+               ST_X(ul.location::geometry) AS "longitude",
                ST_Distance(
                    ul.location,
                    ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326)::geography

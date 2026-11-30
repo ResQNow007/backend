@@ -2,11 +2,13 @@
 package com.resqnow.auth.service;
 
 import com.resqnow.auth.dto.response.role.RoleDto;
+import com.resqnow.auth.dto.response.user.UserAdminDto;
 import com.resqnow.auth.entity.Role;
 import com.resqnow.auth.entity.User;
 import com.resqnow.auth.exception.ResourceAlreadyExistsException;
 import com.resqnow.auth.exception.ResourceNotFoundException;
 import com.resqnow.auth.mapper.RoleMapper;
+import com.resqnow.auth.mapper.UserMapper;
 import com.resqnow.auth.repository.RoleRepository;
 import com.resqnow.auth.repository.UserRepository;
 
@@ -15,7 +17,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -127,6 +131,32 @@ public class RoleService {
         Role role = findRoleById(roleId);
 
         user.getRoles().remove(role);
+    }
+
+    @Transactional
+    public UserAdminDto updateUserRoles(UUID userId, Set<String> roleNames) {
+
+        User user = userRepository.findById(userId)
+            .orElseThrow(() -> new ResourceNotFoundException(
+                "User not found"
+            ));
+
+        Set<Role> newRoles = new HashSet<>();
+        if (roleNames != null) {
+            for (String roleName : roleNames) {
+                String normalized = normalizeName(roleName);
+                Role role = roleRepository.findByName(normalized)
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                        "Role not found: " + roleName
+                    ));
+                newRoles.add(role);
+            }
+        }
+
+        user.setRoles(newRoles);
+        User savedUser = userRepository.save(user);
+
+        return UserMapper.toAdminDto(savedUser);
     }
 
     private Role findRoleById(UUID roleId) {

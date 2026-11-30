@@ -7,4 +7,8 @@ public interface NearbyResponderProjection {
     UUID getResponderId();
 
     Double getDistanceMeters();
+
+    Double getLatitude();
+
+    Double getLongitude();
 }
