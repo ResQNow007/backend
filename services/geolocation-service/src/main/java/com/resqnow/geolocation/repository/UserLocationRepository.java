@@ -12,6 +12,11 @@ import java.util.UUID;
 
 public interface UserLocationRepository extends JpaRepository<UserLocation, UUID> {
 
+    /**
+     * Recherche des secouristes disponibles à proximité avec :
+     * - ST_DWithin sur l'index GiST (filtrage MBR)
+     * - Opérateur K-NN natif <-> (Best-First Search, Slide 76) pour le tri par distance
+     */
     @Query(value = """
         SELECT ul.user_id AS "responderId",
                ST_Y(ul.location::geometry) AS "latitude",
@@ -29,7 +34,7 @@ public interface UserLocationRepository extends JpaRepository<UserLocation, UUID
               ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326)::geography,
               :radiusMeters
           )
-        ORDER BY "distanceMeters" ASC
+        ORDER BY ul.location <-> ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326)::geography
         """, nativeQuery = true)
     List<NearbyResponderProjection> findAvailableRespondersNearby(
         @Param("latitude") double latitude,
@@ -37,4 +42,15 @@ public interface UserLocationRepository extends JpaRepository<UserLocation, UUID
         @Param("radiusMeters") double radiusMeters,
         @Param("freshnessThreshold") Instant freshnessThreshold
     );
+
+    /**
+     * Recherche par préfixe de tuile GeoHash (Slide 93).
+     * Exploite l'index B-Tree text_pattern_ops sur la colonne générée tile.
+     */
+    @Query(value = """
+        SELECT ul.*
+        FROM user_locations ul
+        WHERE ul.tile LIKE :tilePrefix || '%'
+        """, nativeQuery = true)
+    List<UserLocation> findByTilePrefix(@Param("tilePrefix") String tilePrefix);
 }

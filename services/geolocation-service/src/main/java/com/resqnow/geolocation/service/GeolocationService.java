@@ -11,6 +11,8 @@ import com.resqnow.geolocation.entity.ResponderAvailability;
 import com.resqnow.geolocation.entity.UserLocation;
 import com.resqnow.geolocation.exception.InvalidSearchRadiusException;
 import com.resqnow.geolocation.exception.ResourceNotFoundException;
+import com.resqnow.geolocation.kafka.GpsLocationEvent;
+import com.resqnow.geolocation.kafka.GpsLocationProducer;
 import com.resqnow.geolocation.mapper.LocationMapper;
 import com.resqnow.geolocation.repository.ResponderAvailabilityRepository;
 import com.resqnow.geolocation.repository.UserLocationRepository;
@@ -31,17 +33,40 @@ public class GeolocationService {
     private final UserLocationRepository locationRepository;
     private final ResponderAvailabilityRepository availabilityRepository;
     private final DispatchProperties dispatchProperties;
+    private final GpsLocationProducer gpsLocationProducer;
 
     @Transactional
     public LocationResponse updateLocation(UUID userId, LocationUpdateRequest request) {
         UserLocation location = locationRepository.findById(userId)
             .orElseGet(() -> UserLocation.builder().userId(userId).build());
 
+        Instant now = Instant.now();
         location.setLocation(LocationMapper.toPoint(request.latitude(), request.longitude()));
         location.setAccuracy(request.accuracy());
-        location.setUpdatedAt(Instant.now());
+        location.setUpdatedAt(now);
 
-        return LocationMapper.toLocationResponse(locationRepository.save(location));
+        LocationResponse response = LocationMapper.toLocationResponse(locationRepository.save(location));
+        gpsLocationProducer.sendLocationUpdate(
+            new GpsLocationEvent(userId, request.latitude(), request.longitude(), request.accuracy(), now)
+        );
+        return response;
+    }
+
+    /**
+     * Publie la position GPS de manière asynchrone sur Kafka (topic "gps-locations")
+     * sans écriture synchrone en base de données (Pipeline GPS Slide 104).
+     */
+    public void streamLocation(UUID userId, LocationUpdateRequest request) {
+        gpsLocationProducer.sendLocationUpdate(
+            new GpsLocationEvent(userId, request.latitude(), request.longitude(), request.accuracy(), Instant.now())
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<LocationResponse> findByTilePrefix(String tilePrefix) {
+        return locationRepository.findByTilePrefix(tilePrefix).stream()
+            .map(LocationMapper::toLocationResponse)
+            .toList();
     }
 
     @Transactional(readOnly = true)

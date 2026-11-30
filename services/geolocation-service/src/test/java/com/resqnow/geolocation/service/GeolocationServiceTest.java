@@ -3,6 +3,7 @@ package com.resqnow.geolocation.service;
 import com.resqnow.geolocation.config.DispatchProperties;
 import com.resqnow.geolocation.dto.response.NearbyRespondersResponse;
 import com.resqnow.geolocation.exception.InvalidSearchRadiusException;
+import com.resqnow.geolocation.kafka.GpsLocationProducer;
 import com.resqnow.geolocation.model.NearbyResponderProjection;
 import com.resqnow.geolocation.repository.ResponderAvailabilityRepository;
 import com.resqnow.geolocation.repository.UserLocationRepository;
@@ -36,12 +37,15 @@ class GeolocationServiceTest {
     @Mock
     private NearbyResponderProjection projection;
 
+    @Mock
+    private GpsLocationProducer gpsLocationProducer;
+
     private GeolocationService geolocationService;
 
     @BeforeEach
     void setUp() {
         DispatchProperties properties = new DispatchProperties(Duration.ofSeconds(90), List.of(1, 3, 5, 10), 10);
-        geolocationService = new GeolocationService(locationRepository, availabilityRepository, properties);
+        geolocationService = new GeolocationService(locationRepository, availabilityRepository, properties, gpsLocationProducer);
     }
 
     @Test
