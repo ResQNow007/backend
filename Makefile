@@ -3,16 +3,14 @@ COMPOSE := docker compose --env-file infra/.env -f infra/compose.yaml
 
 .PHONY: help up down build restart logs ps test config
 
-help:
-	@echo "ResQNow backend commands:"
-	@echo "  make config   Validate the Docker Compose configuration"
-	@echo "  make build    Build all service images"
-	@echo "  make up       Start all infrastructure and services"
-	@echo "  make restart  Restart all containers"
-	@echo "  make ps       Show container status"
-	@echo "  make logs     Follow container logs"
-	@echo "  make test     Run all service tests"
-	@echo "  make down     Stop containers"
+
+tunnel:
+	@echo "Setting up Cloudflare tunnel..."
+	@cloudflared tunnel run tudum-api
+
+tunel:
+	@echo "Setting up Cloudflare tunnel using HTTP/2..."
+	@cloudflared tunnel --protocol http2 run tudum-api
 
 config:
 	$(COMPOSE) config

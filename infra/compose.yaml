@@ -79,13 +79,13 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
       FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
+      DEFAULT_ADMIN_EMAIL: ${DEFAULT_ADMIN_EMAIL:-admin@gmail.com}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-${DEFAULT_ADMIN_PASWORD:-12345678}}
     ports:
       - "${AUTH_PORT:-8081}:8081"
     depends_on:
       postgres-resqnow:
         condition: service_healthy
-      postgres-databases:
-        condition: service_completed_successfully
       redis:
         condition: service_healthy
     healthcheck:
@@ -114,8 +114,6 @@ services:
     depends_on:
       postgres-resqnow:
         condition: service_healthy
-      postgres-databases:
-        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8082/actuator/health || exit 1"]
       interval: 10s
@@ -142,8 +140,6 @@ services:
     depends_on:
       postgres-resqnow:
         condition: service_healthy
-      postgres-databases:
-        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8083/actuator/health || exit 1"]
       interval: 10s
@@ -166,16 +162,12 @@ services:
       KONG_ADMIN_ERROR_LOG: /dev/stderr
       KONG_ADMIN_LISTEN: 0.0.0.0:8001
     ports:
-      - "${KONG_PROXY_PORT:-8000}:8000"
+      - "${KONG_PROXY_PORT:-8080}:8000"
       - "${KONG_ADMIN_PORT:-8001}:8001"
     volumes:
       - ./kong/kong.yml:/kong/kong.yml:ro
     depends_on:
       auth-service:
-        condition: service_healthy
-      incident-service:
-        condition: service_healthy
-      geolocation-service:
         condition: service_healthy
     networks:
       - app-network
