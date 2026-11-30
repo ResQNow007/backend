@@ -60,6 +60,22 @@ public class IncidentController {
         return ResponseEntity.ok(incidentService.findActiveIncidentsNearby(latitude, longitude, radiusKm));
     }
 
+    @GetMapping("/in-zone")
+    @PreAuthorize("hasAnyRole('RESPONDER', 'ADMIN')")
+    public ResponseEntity<List<IncidentResponse>> findInRiskZone(
+        @RequestParam(defaultValue = "CRITICAL") String riskLevel
+    ) {
+        return ResponseEntity.ok(incidentService.findActiveIncidentsInCriticalZones(riskLevel));
+    }
+
+    @GetMapping("/{incidentId}/security-perimeter")
+    public ResponseEntity<String> getSecurityPerimeter(
+        @PathVariable UUID incidentId,
+        @RequestParam(defaultValue = "500") @DecimalMin("10.0") @DecimalMax("10000.0") Double bufferMeters
+    ) {
+        return ResponseEntity.ok(incidentService.getSecurityPerimeter(incidentId, bufferMeters));
+    }
+
     @GetMapping("/{incidentId}")
     public ResponseEntity<IncidentResponse> getById(
         @PathVariable UUID incidentId,

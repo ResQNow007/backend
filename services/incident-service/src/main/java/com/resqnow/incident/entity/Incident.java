@@ -15,6 +15,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import org.locationtech.jts.geom.Point;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -38,11 +41,23 @@ public class Incident {
     @Column(name = "description")
     private String description;
 
+    /**
+     * Kept for backward-compatibility with existing code that reads lat/lon directly.
+     * The authoritative spatial data is stored in {@link #location}.
+     */
     @Column(nullable = false)
     private double latitude;
 
     @Column(nullable = false)
     private double longitude;
+
+    /**
+     * PostGIS GEOMETRY(Point, 4326) column with GiST index.
+     * Used for all spatial queries: ST_DWithin, KNN (<->), ST_Within, etc.
+     */
+    @JdbcTypeCode(SqlTypes.GEOMETRY)
+    @Column(nullable = false, columnDefinition = "geometry(Point,4326)")
+    private Point location;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)

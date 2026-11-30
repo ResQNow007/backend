@@ -14,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,6 +37,23 @@ public class LocationController {
         @Valid @RequestBody LocationUpdateRequest request
     ) {
         return ResponseEntity.ok(geolocationService.updateLocation(userId, request));
+    }
+
+    @PostMapping("/stream")
+    public ResponseEntity<Void> streamLocation(
+        @AuthenticationPrincipal UUID userId,
+        @Valid @RequestBody LocationUpdateRequest request
+    ) {
+        geolocationService.streamLocation(userId, request);
+        return ResponseEntity.accepted().build();
+    }
+
+    @GetMapping("/tile/{tilePrefix}")
+    @PreAuthorize("hasAnyRole('RESPONDER', 'ADMIN')")
+    public ResponseEntity<java.util.List<LocationResponse>> findByTilePrefix(
+        @PathVariable String tilePrefix
+    ) {
+        return ResponseEntity.ok(geolocationService.findByTilePrefix(tilePrefix));
     }
 
     @GetMapping("/me")

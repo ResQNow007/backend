@@ -7,6 +7,7 @@ import com.resqnow.incident.entity.IncidentResponder;
 import com.resqnow.incident.enums.IncidentStatus;
 import com.resqnow.incident.enums.ResponderStatus;
 import com.resqnow.incident.exception.InvalidIncidentStateException;
+import com.resqnow.incident.kafka.IncidentEventProducer;
 import com.resqnow.incident.repository.IncidentDeclineRepository;
 import com.resqnow.incident.repository.IncidentRepository;
 import com.resqnow.incident.repository.IncidentResponderRepository;
@@ -39,6 +40,9 @@ class IncidentServiceTest {
 
     @Mock
     private IncidentDeclineRepository declineRepository;
+
+    @Mock
+    private IncidentEventProducer incidentEventProducer;
 
     @InjectMocks
     private IncidentService incidentService;

@@ -13,6 +13,7 @@ import com.resqnow.incident.exception.InvalidIncidentStateException;
 import com.resqnow.incident.exception.ResourceAlreadyExistsException;
 import com.resqnow.incident.exception.ResourceNotFoundException;
 import com.resqnow.incident.exception.UnauthorizedOperationException;
+import com.resqnow.incident.kafka.IncidentEventProducer;
 import com.resqnow.incident.mapper.IncidentMapper;
 import com.resqnow.incident.model.CurrentUser;
 import com.resqnow.incident.repository.IncidentDeclineRepository;
@@ -33,6 +34,7 @@ public class IncidentService {
     private final IncidentRepository incidentRepository;
     private final IncidentResponderRepository responderRepository;
     private final IncidentDeclineRepository declineRepository;
+    private final IncidentEventProducer incidentEventProducer;
 
     @Transactional
     public IncidentResponse createIncident(UUID userId, CreateIncidentRequest request) {
@@ -41,10 +43,16 @@ public class IncidentService {
             .description(normalizeDescription(request.description()))
             .latitude(request.latitude())
             .longitude(request.longitude())
+            .location(IncidentMapper.toPoint(request.latitude(), request.longitude()))
             .status(IncidentStatus.SEARCHING)
             .build();
 
-        return IncidentMapper.toResponse(incidentRepository.save(incident));
+        IncidentResponse response = IncidentMapper.toResponse(incidentRepository.save(incident));
+
+        // Publish incident-created event to Kafka topic incident-events
+        incidentEventProducer.sendIncidentCreated(response);
+
+        return response;
     }
 
     @Transactional(readOnly = true)
@@ -69,6 +77,27 @@ public class IncidentService {
         return incidentRepository.findActiveIncidentsNearby(latitude, longitude, radiusKm * 1_000d).stream()
             .map(IncidentMapper::toResponse)
             .toList();
+    }
+
+    /**
+     * Requête topologique : incidents actifs dans les zones à risque d'un niveau donné.
+     * Illustre ST_Within (<<SpatialRelationship>>, Slides 38-41).
+     */
+    @Transactional(readOnly = true)
+    public List<IncidentResponse> findActiveIncidentsInCriticalZones(String riskLevel) {
+        return incidentRepository.findActiveIncidentsInZonesByRiskLevel(riskLevel).stream()
+            .map(IncidentMapper::toResponse)
+            .toList();
+    }
+
+    /**
+     * Génère dynamiquement un périmètre de sécurité (ST_Buffer) autour d'un incident.
+     * Retourne le GeoJSON du polygone buffer (Slide 44, 79).
+     */
+    @Transactional(readOnly = true)
+    public String getSecurityPerimeter(UUID incidentId, double bufferMeters) {
+        getRequiredIncident(incidentId); // ensure exists
+        return incidentRepository.getIncidentSecurityPerimeter(incidentId, bufferMeters);
     }
 
     @Transactional(readOnly = true)
@@ -167,7 +196,10 @@ public class IncidentService {
 
         incident.setStatus(IncidentStatus.RESOLVED);
         incident.setResolvedAt(Instant.now());
-        return IncidentMapper.toResponse(incident);
+
+        IncidentResponse response = IncidentMapper.toResponse(incident);
+        incidentEventProducer.sendIncidentResolved(response);
+        return response;
     }
 
     @Transactional
