@@ -7,6 +7,7 @@ import com.resqnow.incident.dto.response.IncidentResponse;
 import com.resqnow.incident.entity.Incident;
 import com.resqnow.incident.entity.IncidentDecline;
 import com.resqnow.incident.entity.IncidentResponder;
+import com.resqnow.incident.entity.OutboxEvent;
 import com.resqnow.incident.enums.IncidentStatus;
 import com.resqnow.incident.enums.ResponderStatus;
 import com.resqnow.incident.exception.InvalidIncidentStateException;
@@ -19,9 +20,11 @@ import com.resqnow.incident.model.CurrentUser;
 import com.resqnow.incident.repository.IncidentDeclineRepository;
 import com.resqnow.incident.repository.IncidentRepository;
 import com.resqnow.incident.repository.IncidentResponderRepository;
+import com.resqnow.incident.repository.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.util.List;
@@ -34,7 +37,8 @@ public class IncidentService {
     private final IncidentRepository incidentRepository;
     private final IncidentResponderRepository responderRepository;
     private final IncidentDeclineRepository declineRepository;
-    private final IncidentEventProducer incidentEventProducer;
+    private final OutboxEventRepository outboxEventRepository;
+    private final ObjectMapper objectMapper;
 
     @Transactional
     public IncidentResponse createIncident(UUID userId, CreateIncidentRequest request) {
@@ -48,9 +52,7 @@ public class IncidentService {
             .build();
 
         IncidentResponse response = IncidentMapper.toResponse(incidentRepository.save(incident));
-
-        // Publish incident-created event to Kafka topic incident-events
-        incidentEventProducer.sendIncidentCreated(response);
+        saveOutboxEvent("INCIDENT_CREATED", response);
 
         return response;
     }
@@ -198,7 +200,7 @@ public class IncidentService {
         incident.setResolvedAt(Instant.now());
 
         IncidentResponse response = IncidentMapper.toResponse(incident);
-        incidentEventProducer.sendIncidentResolved(response);
+        saveOutboxEvent("INCIDENT_RESOLVED", response);
         return response;
     }
 
@@ -271,6 +273,17 @@ public class IncidentService {
                 "Invalid responder status transition from " + currentStatus + " to " + nextStatus
             );
         }
+    }
+
+    private void saveOutboxEvent(String eventType, IncidentResponse response) {
+        var event = new IncidentEventProducer.IncidentEvent(eventType, response);
+        String payload = objectMapper.writeValueAsString(event);
+        outboxEventRepository.save(OutboxEvent.builder()
+            .aggregateType("INCIDENT")
+            .aggregateId(response.id())
+            .eventType(eventType)
+            .payload(payload)
+            .build());
     }
 
     private String normalizeDescription(String description) {
