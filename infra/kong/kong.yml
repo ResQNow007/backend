@@ -22,6 +22,7 @@ services:
         paths:
           - /api/v1/incidents
           - /api/v1/rescue-zones
+          - /api/v1/simulations
         strip_path: false
       - name: realtime-ws-route
         paths:
