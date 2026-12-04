@@ -2,12 +2,17 @@ package com.resqnow.incident.mapper;
 
 import com.resqnow.incident.dto.response.IncidentResponderResponse;
 import com.resqnow.incident.dto.response.IncidentResponse;
+import com.resqnow.incident.dto.response.RescueZoneSummaryDto;
 import com.resqnow.incident.entity.Incident;
 import com.resqnow.incident.entity.IncidentResponder;
+import com.resqnow.incident.enums.DispatchStatus;
+import com.resqnow.incident.enums.ResponderStatus;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
+
+import java.util.List;
 
 public final class IncidentMapper {
 
@@ -29,6 +34,18 @@ public final class IncidentMapper {
     }
 
     public static IncidentResponse toResponse(Incident incident) {
+        return toResponse(incident, null);
+    }
+
+    public static IncidentResponse toResponse(Incident incident, ResponderStatus myResponderStatus) {
+        return toResponse(incident, myResponderStatus, null);
+    }
+
+    public static IncidentResponse toResponse(
+        Incident incident,
+        ResponderStatus myResponderStatus,
+        List<RescueZoneSummaryDto> matchedRescueZones
+    ) {
         return new IncidentResponse(
             incident.getId(),
             incident.getUserId(),
@@ -37,7 +54,15 @@ public final class IncidentMapper {
             incident.getLongitude(),
             incident.getStatus(),
             incident.getCreatedAt(),
-            incident.getResolvedAt()
+            incident.getResolvedAt(),
+            incident.getDispatchStatus() != null ? incident.getDispatchStatus() : DispatchStatus.PENDING,
+            incident.getNotifiedRespondersCount(),
+            myResponderStatus,
+            incident.getRescueZoneId(),
+            incident.getRescueZoneName(),
+            incident.getZoneRiskLevel(),
+            incident.getMatchedZonesCount(),
+            matchedRescueZones
         );
     }
 

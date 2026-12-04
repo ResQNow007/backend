@@ -1,8 +1,8 @@
 # ResQNow — Audit backend V2
 
 **Date :** 3 décembre 2026  
-**Périmètre :** `auth-service`, `incident-service`, `geolocation-service`, PostgreSQL/PostGIS, Kafka, Redis, Kong, Prometheus et configuration Docker.  
-**Méthode :** lecture des contrôleurs, services, repositories, migrations, configurations, clients mobiles et tests présents. Les commandes `mvnw.cmd test` des trois services ont réussi. L’infrastructure Docker et les requêtes PostgreSQL/PostGIS n’ont pas été démarrées dans le cadre de cet audit.
+**Périmètre :** `auth-service`, `incident-service`, `geolocation-service`, `notification-service`, PostgreSQL/PostGIS, Kafka, Redis, Kong, Prometheus, configuration Docker et intégrations mobiles liées aux fonctionnalités auditées.  
+**Méthode :** lecture des contrôleurs, services, repositories, migrations, configurations, clients mobiles et tests présents. Les commandes `mvnw.cmd test` des trois services Spring ont réussi. Les tests Go de `notification-service`, l’infrastructure Docker et les requêtes PostgreSQL/PostGIS n’ont pas été exécutés dans le cadre de cet audit.
 
 ## 1. Synthèse
 
@@ -14,7 +14,7 @@ Le backend a sensiblement évolué depuis l’audit V1 : Kafka est intégré, le
 2. **Contrôle d’accès incomplet sur des données privées** : lecture de profils privés par identifiant et accès au périmètre d’un incident sans vérification de propriété/participation.
 3. **Requête géospatiale « incidents proches » mal typée** : `ST_DWithin` reçoit une géométrie et une géographie; la requête est susceptible d’échouer à l’exécution. Son tri KNN ne mesure en outre pas les distances en mètres.
 4. **Configuration de développement dangereuse si réutilisée en production** : secrets/identifiants par défaut, clé privée JWT fournie avec le code, interfaces d’administration et ports exposés.
-5. **Fonctions métier et de livraison incomplètes** : envoi d’OTP simulé, outbox qui ne confirme pas l’envoi Kafka avant de marquer l’événement publié, aucune API pour administrer les zones/missions et aucune diffusion serveur temps réel vers les clients.
+5. **Dispatch, suivi et notification pas encore raccordés de bout en bout** : l’application interroge la carte toutes les 12 secondes; les positions secouristes sont envoyées par HTTP environ toutes les 15 secondes; les missions ne sont pas alimentées par ces positions. Un service de push existe, mais son topic et son schéma d’événement ne correspondent pas aux événements actuels de `incident-service`.
 
 ### État comparé à l’audit V1
 
@@ -80,13 +80,11 @@ Le tri utilise ensuite `i.location <-> point` en `geometry` EPSG:4326 : la dista
 
 **Fichier :** `services/incident-service/src/main/java/com/resqnow/incident/kafka/OutboxRelay.java`.
 
-### E. Élevé — Gestion OTP non opérationnelle en environnement courant
+### E. Note de périmètre — OTP non utilisé pour le moment
 
-`LoggingEmailService` n’envoie pas de message; il journalise que l’OTP n’a pas été transmis. `OtpService` stocke néanmoins son hash dans Redis et la route répond comme si la demande avait été acceptée. L’inscription crée immédiatement une session avec `emailVerified=false`; aucun parcours de vérification OTP n’est imposé avant connexion. Les routes OTP ne finalisent pas non plus une action telle qu’une vérification d’adresse ou une réinitialisation de mot de passe.
+L’équipe n’utilise pas actuellement les OTP et ne demande pas leur mise en œuvre. Le code contient un service OTP et des routes associées, mais l’adaptateur email est un stub. **C’est une fonctionnalité volontairement hors périmètre pour la phase actuelle, pas une anomalie bloquante ni une action à prioriser.** Aucun travail d’intégration email ou d’interface OTP n’est requis avant que cette fonctionnalité soit demandée.
 
-Configurer un vrai adaptateur email, définir les parcours associés à chaque `OtpPurpose`, ajouter une limitation par adresse/IP et ne pas présenter une vérification comme effective avant son rattachement au compte. Pour les erreurs d’envoi, afficher un état explicite au client.
-
-**Fichiers :** `services/auth-service/src/main/java/com/resqnow/auth/service/LoggingEmailService.java`, `OtpService.java`, `AuthService.java`, `OtpController.java`.
+Si l’OTP est activé ultérieurement, il faudra alors prévoir une livraison réelle et le rattacher à un parcours métier. En attendant, le frontend ne doit pas présenter cette capacité comme disponible.
 
 ### F. Élevé — Clés et valeurs de développement à remplacer avant production
 
@@ -103,7 +101,7 @@ Considérer la clé privée présente dans le dépôt comme non fiable pour un e
 - Le service Kong Admin API écoute sur `0.0.0.0:8001`, est publié par Compose et n’est pas protégé par une authentification visible dans la configuration. Restreindre cette interface au réseau d’administration/local.
 - PostgreSQL, Redis, Kafka et les trois services Spring exposent également des ports hôte; les accès directs contournent les protections et limitations de Kong. En production, ne publier que le proxy nécessaire.
 - Kong CORS annonce `origins: ["*"]` et `credentials: true`; cette combinaison ne constitue pas une politique d’origine restrictive et doit être remplacée par une liste explicite.
-- Le rate limiting observé est en mémoire (`policy: local`) et ses limites ne sont pas partagées entre plusieurs nœuds Kong. Les parcours sensibles (connexion, inscription, OTP) n’ont pas de règle différenciée visible.
+- Le rate limiting observé est en mémoire (`policy: local`) et ses limites ne sont pas partagées entre plusieurs nœuds Kong. La connexion et l’inscription n’ont pas de règle différenciée visible.
 
 **Fichier :** `infra/kong/kong.yml`, `infra/compose.yaml`.
 
@@ -115,15 +113,15 @@ Aligner les couches, configurer des origines explicites selon l’environnement 
 
 **Fichiers :** `services/incident-service/src/main/java/com/resqnow/incident/config/SecurityConfig.java`, `services/geolocation-service/src/main/java/com/resqnow/geolocation/config/SecurityConfig.java`, `infra/kong/kong.yml`.
 
-### I. Moyen — Migrations et gestion du schéma non uniformes
+### I. Note de contexte — Mise à jour du schéma en développement
 
-- `incident-service` et `geolocation-service` activent Flyway, mais gardent `spring.jpa.hibernate.ddl-auto=update`; Hibernate peut donc modifier le schéma en dehors des migrations versionnées.
-- `auth-service` a Flyway commenté et conserve également `ddl-auto=update`. L’initialisation des rôles et du compte administrateur est faite au démarrage par `RoleDataInitializer`.
-- Les schémas PostGIS nécessitent des migrations testées avec la version réelle de PostgreSQL/PostGIS; H2 utilisé dans les tests auth ne vérifie pas ces opérations spatiales.
+Le projet étant actuellement en développement et non en production, l’équipe souhaite utiliser `spring.jpa.hibernate.ddl-auto=update` pour mettre à jour le schéma. **Flyway n’est pas une exigence de la phase actuelle.**
 
-Utiliser Flyway comme source unique de vérité en production, régler Hibernate sur `validate`, créer une stratégie de migration versionnée pour auth-service et tester les migrations sur PostgreSQL/PostGIS.
+Il existe toutefois un écart de configuration à corriger pour respecter ce choix : `incident-service` et `geolocation-service` activent encore Flyway et possèdent des scripts qui peuvent être exécutés au démarrage, alors qu’il est désactivé dans `auth-service`. Pour le workflow demandé maintenant, désactiver Flyway dans les deux services spatiaux et conserver `ddl-auto=update`; ne pas introduire de nouvelles migrations dans les travaux d’implémentation actuels.
 
-**Fichiers :** `application.properties` des trois services, migrations de `incident-service` et `geolocation-service`, `RoleDataInitializer.java`.
+Le choix de `update` reste à réévaluer avant une mise en production. Les tests auth utilisent H2 et ne valident pas les fonctions PostGIS.
+
+**Fichiers :** `application.properties` des trois services Spring et scripts actuellement présents dans `incident-service` / `geolocation-service`.
 
 ### J. Moyen — Fonctionnalités spatiales déclarées sans parcours applicatif complet
 
@@ -134,17 +132,40 @@ Utiliser Flyway comme source unique de vérité en production, régler Hibernate
 
 Ces fonctions ne doivent être présentées comme fonctionnalités disponibles du produit que lorsqu’elles ont un contrat API, des règles d’accès et des tests.
 
-### K. Moyen — Résilience Kafka et supervision limitées au profil développement
-
-- Compose utilise un seul nœud Kafka KRaft, réplication des topics à `1` et un seul Postgres/Redis; aucune tolérance à la perte d’un nœud.
-- Les topics incidents et GPS sont déclarés dans le code; le listener GPS a un DLT et des reprises. Le document `docs/kafka-production.md` décrit une architecture cible multi-broker, mais elle n’est pas celle de `infra/compose.yaml`.
-- Prometheus scrape les métriques Spring des trois services, mais aucune cible/exporter Kafka, PostgreSQL, Redis, règle d’alerte ou tableau de bord n’apparaît dans `prometheus.yml`.
-- Les endpoints `/actuator/prometheus` sont permis sans authentification. À restreindre au réseau de supervision si exposés hors développement.
-- Les événements incidents ne couvrent que `INCIDENT_CREATED` et `INCIDENT_RESOLVED` dans le service observé; annulation, acceptation et progression des secouristes ne produisent pas de notifications visibles. Aucun endpoint WebSocket/SSE de diffusion aux clients n’a été trouvé.
-
-### L. Moyen — Volume des réponses et contrats API incomplets
+### K. Moyen — Volume des réponses et contrats API incomplets
 
 Les listes d’incidents et d’utilisateurs ne sont pas paginées; les recherches dans des zones/incidents et les listes de sessions peuvent croître sans borne côté API. Ajouter pagination, filtres documentés et limites maximales. Aucun contrat OpenAPI n’a été trouvé dans le périmètre inspecté. `GET /{incidentId}/security-perimeter` renvoie un texte GeoJSON (`String`) plutôt qu’un objet GeoJSON typé, ce qui impose un parsing spécial côté client.
+
+### L. Élevé — Dispatch de proximité, suivi des missions et notifications non intégrés
+
+#### État réellement présent
+
+- `mobile/src/features/map/presentation/screens/MapScreen.tsx` appelle `loadMapData` au montage, puis toutes les **12 secondes**. Les erreurs des appels de carte sont interceptées sans notification à l’utilisateur et réinitialisent la liste correspondante à vide.
+- Cette carte charge les secouristes **disponibles** à proximité et les incidents actifs; elle ne relie pas un secouriste accepté à une mission donnée. Si une réponse de secouriste ne fournit pas de coordonnées, le code mobile fabrique actuellement des points décalés autour du centre. Ces points synthétiques ne sont pas des positions et doivent être supprimés.
+- `HomeScreen` démarre le suivi GPS foreground d’un secouriste disponible avec un intervalle demandé de **15 secondes**; `LocationService` demande aussi un déplacement minimal de **10 mètres**. Chaque relevé appelle `POST /api/v1/locations` en HTTP. Ce n’est pas actuellement une diffusion GPS temps réel : `POST /api/v1/locations/stream` existe, mais le mobile observé ne l’utilise pas.
+- `geolocation-service` publie `GpsLocationEvent(userId, latitude, longitude, accuracy, timestamp)` dans `gps-locations`; son consommateur ne met à jour que la dernière position par utilisateur. L’événement n’identifie aucun `incidentId`/`missionId` et n’ajoute pas de points à `responder_missions.route_raw`.
+- `responder_missions` possède des colonnes `LineString` et un repository qui peut calculer `ST_Length(route_raw::geography)`, mais le parcours d’acceptation ne crée pas de mission ni de route, aucun contrôleur ne fournit une route/position de mission, et aucun canal temps réel ne diffuse les mises à jour GPS aux cartes.
+- Le dépôt comporte déjà `notification-service`, des routes device/preferences/history et un client Expo pour enregistrer le token push. L’application tente d’enregistrer l’appareil après authentification et dispose d’une UI de préférences. Ce n’est donc pas l’absence de tout système push qui bloque le cas métier.
+- En revanche, la configuration observée de notification-service consomme `notifications.events`, alors que `incident-service` publie sur `incident-events`. La configuration locale `.env` confirme ces noms distincts. De plus, le message incident sérialisé par le producer (`type`, `incident`) n’a pas le schéma `EventEnvelope` exigé par le consommateur notification (`event_id`, `event_type`, `producer`, `target`, `data`). Le service incident ne publie par ailleurs que des événements de création et de résolution via le producteur/outbox observé; aucun dispatch de proximité n’émet de notification ciblée aux secouristes.
+
+#### Travaux backend nécessaires
+
+1. **Événement incident canonique** : à la création, persister l’incident et son événement dans la même transaction outbox. Définir/versionner un contrat stable (identifiant d’événement, type, producteur, date, `incidentId`, position, description non sensible) et faire consommer ce contrat par le service de dispatch. Ne pas publier des événements de notification non idempotents depuis le chemin transactionnel.
+2. **Dispatch géospatial** : faire consommer `incident.created` par le service géolocalisation/dispatch; rechercher les secouristes opt-in et disponibles dont la position est fraîche, exclure l’auteur, filtrer par rayon PostGIS et respecter leurs préférences. Réutiliser la progression configurée `1, 3, 5, 10 km` : retenir le premier rayon avec des résultats et notifier les secouristes éligibles de ce rayon; signaler explicitement si aucun secouriste n’est trouvé au rayon maximal. Le dispatch doit être idempotent par incident et limiter les doublons/réessais.
+3. **Contrat avec notification-service** : publier un `EventEnvelope` accepté sur le topic configuré pour `notification-service` (actuellement `notifications.events`) avec `event_type` documenté, `target.type=RESPONDER`, `target.responder_ids` contenant les IDs trouvés, `data.incident_id` et les seuls éléments utiles à l’alerte. Aligner topic, schéma et version des producteurs/consommateurs; ne pas utiliser l’endpoint de test comme production. Respecter les préférences `dispatch_alerts`, l’idempotence `(event_id,user_id)` et le comportement de reprise/DLQ.
+4. **Prise en charge concurrente** : lors de l’acceptation, créer la participation et la mission de façon atomique/idempotente, émettre `responder.accepted`, puis émettre les changements `responder.en_route`, `responder.arrived`, `responder.withdrawn`, ainsi que les événements d’incident résolu/annulé nécessaires. Les destinataires des notifications doivent être spécifiés par événement (créateur, participants, secouristes concernés) et ne pas inclure des utilisateurs non autorisés.
+5. **Flux position de mission** : démarrer l’enregistrement de mission après acceptation (ou, au plus tard, quand le secouriste passe `EN_ROUTE`). Ajouter au flux GPS un identifiant de mission/incident attesté par le serveur; dériver l’identité secouriste du JWT, vérifier sa participation active, les bornes lat/lon, la fraîcheur/ordre des horodatages et l’association au bon incident. Ne jamais faire confiance à un `responderId` arbitraire du corps.
+6. **Persistance de trace** : conserver la dernière position consultable et accumuler, de façon ordonnée et idempotente, les échantillons de la mission pour construire la `LineString` (ou une table d’échantillons indexée par mission/temps puis une ligne dérivée). Définir l’échantillonnage, rétention, précision et consentement; ne pas enregistrer des déplacements après fin/retrait de mission. Mettre à jour la géométrie par lots si nécessaire sans perdre de points concurrents.
+7. **API de lecture sécurisée** : exposer un snapshot de suivi par incident avec les participations actives, position et timestamp récents, précision, GeoJSON de trace si disponible, distance directe et longueur parcourue. Vérifier que l’appelant est le créateur, le secouriste participant ou un admin. Un utilisateur ordinaire ne doit pas voir les points de tous les secouristes disponibles.
+8. **Canal temps réel** : ajouter un flux WebSocket authentifié (ou une solution équivalente documentée) pour pousser les changements d’incident et les points de mission. Autoriser les abonnements uniquement aux incidents que le serveur a vérifiés pour l’utilisateur. Diffuser une position avec `missionId`, `incidentId`, coordonnées, accuracy, `recordedAt` et version/séquence; gérer la reconnexion, les doublons et les messages hors ordre. Le REST reste le snapshot initial et le mécanisme de resynchronisation.
+9. **Distance sans ambiguïté** : `ST_Length(route_raw::geography)` mesure la longueur totale de la trace effectivement parcourue, pas la distance restante jusqu’à l’incident. Pour l’écart courant, calculer `ST_Distance(responder_location::geography, incident_location::geography)` en mètres et le libeller **distance directe**. Pour une distance restante par route et un ETA routier, intégrer ultérieurement un moteur de routage; ne pas les déduire de `ST_Length` d’une trace GPS.
+
+#### Infrastructure et sécurité à traiter avec cette intégration
+
+- Le `notification-service` est actuellement routé par Kong pour l’historique, les appareils et les préférences; les routes d’injection d’événements ne figurent pas dans les routes Kong. Les appels producteurs-consommateurs doivent rester service-à-service, non accessibles au client mobile.
+- Dans la configuration locale vérifiée, `NOTIFICATION_ENABLE_TEST_ROUTES=true` et la clé interne est absente; `OptionalInternalAuth` permet les requêtes sans clé quand la valeur est vide, tandis que le port 8084 est publié. Désactiver les routes de test hors usage local, exiger une authentification interservices et isoler ce port même en environnement partagé.
+- Le fichier `.env` n’a pas été copié dans ce rapport; seuls les noms de variables et les noms de topics utiles au diagnostic ont été inspectés. Les secrets FCM/JWT doivent rester hors des documents et des artefacts remis à une autre IA. Fournir les credentials au runtime par un secret/montage protégé, pas en recopiant les valeurs dans le code ou les prompts.
+- Kong doit router le nouvel endpoint WebSocket avec l’upgrade requis, sans assouplir les protections HTTP existantes. Configurer les origines/headers CORS nécessaires aux endpoints REST du mobile/web.
 
 ## 3. Architecture et fonctions vérifiées
 
@@ -154,7 +175,7 @@ Les listes d’incidents et d’utilisateurs ne sont pas paginées; les recherch
 - JWT d’accès RSA, durée configurée à 15 minutes; refresh token opaque conservé sous forme hashée et renouvelé lors d’un refresh.
 - Déconnexion par session, déconnexion de toutes les sessions, consultation/révocation des sessions.
 - Publication de la clé publique sous forme JWKS.
-- OTP conservé dans Redis avec durée de vie de cinq minutes et compteur d’essais; livraison email non configurée.
+- Un squelette OTP existe dans le code, mais cette fonction n’est pas utilisée ni requise pour le moment.
 - Gestion de comptes, rôles, permissions et statistiques administrateur; la protection RBAC de plusieurs contrôleurs doit être corrigée (voir A).
 
 ### Incidents (`incident-service`, port interne 8082)
@@ -172,9 +193,15 @@ Les listes d’incidents et d’utilisateurs ne sont pas paginées; les recherch
 - Recherche des secouristes disponibles dans un rayon, filtrés par fraîcheur (90 secondes par défaut), avec rayons progressifs configurés `1, 3, 5, 10 km`.
 - Mise à jour de la disponibilité du secouriste.
 
+### Notifications (`notification-service`, port interne 8084)
+
+- Service Go avec enregistrement des appareils, préférences, historique, consommateur Kafka et provider FCM.
+- Le mobile Expo enregistre un push token natif après authentification, gère les notifications reçues/les clics et expose les préférences.
+- Le service et le socle mobile existent, mais le dispatch incident → recherche des secouristes → événement canonique → notification push n’est pas raccordé; voir L.
+
 ### Infrastructure
 
-- Docker Compose : PostgreSQL/PostGIS 16, Kafka 3.7 en KRaft mono-nœud, Redis 7, trois services, Kong DB-less et Prometheus.
+- Docker Compose : PostgreSQL/PostGIS 16, Kafka 3.7 en KRaft mono-nœud, Redis 7, quatre services applicatifs (trois services Spring et `notification-service` Go), Kong DB-less et Prometheus.
 - Bases distinctes `resqnow_auth`, `resqnow_incident`, `resqnow_geolocation`, mais instance PostgreSQL et identifiants configurés partagés.
 - Kong route les préfixes API vers les services et ajoute CORS, limitation de débit, limite de taille, correlation ID et logs.
 
@@ -187,12 +214,14 @@ Les listes d’incidents et d’utilisateurs ne sont pas paginées; les recherch
 | **P0 — fonctionnalité** | Corriger les types dans la recherche d’incidents proches; ajouter un test d’intégration PostGIS et vérifier l’index utilisé. |
 | **P0 — secrets** | Remplacer la clé privée embarquée et supprimer les mots de passe/identifiants de repli; isoler Kong Admin API et ports internes. |
 | **P1** | Rendre l’outbox fiable et idempotente; tester les pannes Kafka et les redémarrages. |
-| **P1** | Implémenter l’envoi d’email OTP et lier le parcours OTP à une action métier; limiter les abus. |
 | **P1** | Aligner CORS et rate limits sur les clients et l’environnement déployé. |
-| **P1** | Standardiser Flyway, passer Hibernate en `validate`, couvrir les migrations PostGIS et auth. |
-| **P2** | Ajouter pagination/limites, contrat OpenAPI, métriques Kafka/Postgres/Redis et alertes. |
+| **P1 — fonctionnalité** | Raccorder le dispatch incident géospatial à `notification-service` avec topic et `EventEnvelope` cohérents; protéger les routes internes/test. |
+| **P1 — fonctionnalité** | Créer et alimenter les missions avec les positions GPS authentifiées; exposer un snapshot protégé et remplacer le polling carte 12 s par un canal live avec reprise REST. |
+| **P1 — exactitude** | Supprimer les positions fictives de la carte; calculer séparément distance directe (`ST_Distance`) et trace parcourue (`ST_Length`). |
+| **P2** | Ajouter pagination/limites et contrat OpenAPI. |
 | **P2** | Ajouter les APIs de zones/missions uniquement si le produit/frontend en a besoin; clarifier unités et SRID des trajets. |
-| **P2** | Préparer le profil de production multi-broker/DB/Redis conformément à `docs/kafka-production.md`; ne pas confondre ce plan avec Compose actuel. |
+
+**Hors périmètre immédiat :** préparer un processus de migration de schéma de production et remplacer `ddl-auto=update`; à réexaminer lors de la préparation du déploiement.
 
 ## 5. Vérification exécutée et limites
 

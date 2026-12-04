@@ -14,12 +14,36 @@ public interface ResponderMissionRepository extends JpaRepository<ResponderMissi
 
     Optional<ResponderMission> findByResponderIdAndIncidentId(UUID responderId, UUID incidentId);
 
+    Optional<ResponderMission> findByResponderIdAndIncidentIdAndCompletedAtIsNull(UUID responderId, UUID incidentId);
+
     List<ResponderMission> findByIncidentId(UUID incidentId);
 
-    /**
-     * Simplifie le trajet brut avec l'algorithme Douglas-Peucker (ST_Simplify).
-     * Référence cours : Slides 80-81.
-     */
+    List<ResponderMission> findByIncidentIdAndCompletedAtIsNull(UUID incidentId);
+
+    List<ResponderMission> findByResponderIdAndCompletedAtIsNull(UUID responderId);
+
+    @Modifying
+    @Query(value = """
+        UPDATE responder_missions
+        SET route_raw = CASE
+            WHEN route_raw IS NULL THEN ST_SetSRID(
+                ST_MakeLine(
+                    ST_MakePoint(:longitude, :latitude),
+                    ST_MakePoint(:longitude, :latitude)
+                ),
+                4326
+            )
+            ELSE ST_AddPoint(route_raw, ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326))
+        END
+        WHERE id = :missionId
+          AND completed_at IS NULL
+        """, nativeQuery = true)
+    int appendPointToRoute(
+        @Param("missionId") UUID missionId,
+        @Param("latitude") double latitude,
+        @Param("longitude") double longitude
+    );
+
     @Modifying
     @Query(value = """
         UPDATE responder_missions
@@ -29,14 +53,18 @@ public interface ResponderMissionRepository extends JpaRepository<ResponderMissi
         """, nativeQuery = true)
     void simplifyRoute(@Param("missionId") UUID missionId, @Param("tolerance") double tolerance);
 
-    /**
-     * Calcule la longueur réelle du trajet en mètres (ST_Length sur geography).
-     * Référence cours : Slides 79-81.
-     */
     @Query(value = """
         SELECT ST_Length(route_raw::geography)
         FROM responder_missions
         WHERE id = :missionId
         """, nativeQuery = true)
     Double getRouteLengthMeters(@Param("missionId") UUID missionId);
+
+    @Query(value = """
+        SELECT ST_AsGeoJSON(route_raw)
+        FROM responder_missions
+        WHERE id = :missionId
+          AND route_raw IS NOT NULL
+        """, nativeQuery = true)
+    String getRouteGeoJson(@Param("missionId") UUID missionId);
 }

@@ -18,11 +18,6 @@ import org.locationtech.jts.geom.LineString;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * <<FeatureType>> ResponderMission — Trajet d'un secouriste vers un incident.
- * Stocke un LINESTRING PostGIS (SRID 4326) pour le tracé brut et simplifié.
- * Illustre ST_Length, ST_Simplify (Douglas-Peucker, Slides 80-81).
- */
 @Entity
 @Table(name = "responder_missions")
 @Getter
@@ -49,16 +44,26 @@ public class ResponderMission {
     @Column(name = "completed_at")
     private Instant completedAt;
 
-    /**
-     * <<GeometryProperty>> route_raw : LineString — Trajet brut enregistré via Kafka
-     */
+    @Column(name = "last_latitude")
+    private Double lastLatitude;
+
+    @Column(name = "last_longitude")
+    private Double lastLongitude;
+
+    @Column(name = "last_accuracy")
+    private Double lastAccuracy;
+
+    @Column(name = "last_recorded_at")
+    private Instant lastRecordedAt;
+
+    @Column(name = "sequence", nullable = false)
+    @Builder.Default
+    private long sequence = 0L;
+
     @JdbcTypeCode(SqlTypes.GEOMETRY)
     @Column(name = "route_raw", columnDefinition = "geometry(LineString,4326)")
     private LineString routeRaw;
 
-    /**
-     * <<GeometryProperty>> route_simplified : LineString — Trajet allégé (Douglas-Peucker)
-     */
     @JdbcTypeCode(SqlTypes.GEOMETRY)
     @Column(name = "route_simplified", columnDefinition = "geometry(LineString,4326)")
     private LineString routeSimplified;

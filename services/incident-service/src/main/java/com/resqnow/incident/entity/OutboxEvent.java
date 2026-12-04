@@ -38,6 +38,10 @@ public class OutboxEvent {
     @Column(name = "event_type", nullable = false, length = 50)
     private String eventType;
 
+    @Builder.Default
+    @Column(name = "topic", length = 120)
+    private String topic = "incident-events";
+
     @Column(name = "payload", nullable = false, columnDefinition = "TEXT")
     private String payload;
 

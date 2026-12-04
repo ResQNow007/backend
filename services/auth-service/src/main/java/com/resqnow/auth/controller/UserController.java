@@ -5,6 +5,7 @@ import com.resqnow.auth.service.UserService;
 
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -26,6 +27,7 @@ public class UserController {
     }
 
     @GetMapping("/{userId}")
+    @PreAuthorize("#userId.equals(authentication.principal) or hasRole('ADMIN')")
     public UserPrivateDto getUserById(
         @PathVariable UUID userId
     ) {

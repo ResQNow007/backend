@@ -21,6 +21,14 @@ services:
       - name: incident-routes
         paths:
           - /api/v1/incidents
+          - /api/v1/rescue-zones
+        strip_path: false
+      - name: realtime-ws-route
+        paths:
+          - /api/v1/realtime
+        protocols:
+          - http
+          - https
         strip_path: false
 
   - name: geolocation-service
@@ -30,17 +38,28 @@ services:
         paths:
           - /api/v1/locations/stream
         strip_path: false
-        plugins:
-          - name: rate-limiting
-            config:
-              second: 50
-              minute: 1500
-              policy: local
-              fault_tolerant: true
+        # plugins:
+        #   - name: rate-limiting
+        #     config:
+        #       second: 50
+        #       minute: 1500
+        #       policy: local
+        #       fault_tolerant: true
       - name: geolocation-routes
         paths:
           - /api/v1/locations
           - /api/v1/responders
+        strip_path: false
+
+  - name: notification-service
+    url: http://notification-service:8084
+    routes:
+      - name: notification-routes
+        paths:
+          - /api/v1/notifications/health
+          - /api/v1/notifications/my
+          - /api/v1/notifications/devices
+          - /api/v1/notifications/preferences
         strip_path: false
 
 plugins:
@@ -55,25 +74,21 @@ plugins:
         - PATCH
         - DELETE
         - OPTIONS
+        - HEAD
       headers:
-        - Accept
-        - Authorization
-        - Content-Type
-        - X-Device-Id
-        - X-Device-Name
-        - X-Platform
+        - "*"
       exposed_headers:
-        - Authorization
-      credentials: true
+        - "*"
+      credentials: false
       max_age: 3600
-  - name: rate-limiting
-    config:
-      second: 10
-      minute: 200
-      hour: 5000
-      policy: local
-      fault_tolerant: true
-      hide_client_headers: false
+  # - name: rate-limiting
+  #   config:
+  #     second: 60
+  #     minute: 1200
+  #     hour: 20000
+  #     policy: local
+  #     fault_tolerant: true
+  #     hide_client_headers: false
   - name: request-size-limiting
     config:
       allowed_payload_size: 2

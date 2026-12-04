@@ -1,6 +1,8 @@
 package com.resqnow.incident.entity;
 
+import com.resqnow.incident.enums.DispatchStatus;
 import com.resqnow.incident.enums.IncidentStatus;
+import com.resqnow.incident.enums.RiskLevel;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -62,6 +64,27 @@ public class Incident {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private IncidentStatus status;
+
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    @Column(name = "dispatch_status", length = 30)
+    private DispatchStatus dispatchStatus = DispatchStatus.PENDING;
+
+    @Column(name = "notified_responders_count")
+    private Integer notifiedRespondersCount;
+
+    @Column(name = "rescue_zone_id")
+    private UUID rescueZoneId;
+
+    @Column(name = "rescue_zone_name", length = 100)
+    private String rescueZoneName;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "zone_risk_level", length = 20)
+    private RiskLevel zoneRiskLevel;
+
+    @Column(name = "matched_zones_count")
+    private Integer matchedZonesCount;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

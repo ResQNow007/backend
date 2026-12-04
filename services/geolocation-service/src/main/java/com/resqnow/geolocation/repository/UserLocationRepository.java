@@ -3,6 +3,7 @@ package com.resqnow.geolocation.repository;
 import com.resqnow.geolocation.entity.UserLocation;
 import com.resqnow.geolocation.model.NearbyResponderProjection;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -41,6 +42,31 @@ public interface UserLocationRepository extends JpaRepository<UserLocation, UUID
         @Param("longitude") double longitude,
         @Param("radiusMeters") double radiusMeters,
         @Param("freshnessThreshold") Instant freshnessThreshold
+    );
+
+    @Modifying
+    @Query(value = """
+        INSERT INTO user_locations (user_id, location, accuracy, updated_at, version)
+        VALUES (
+            :userId,
+            ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326)::geography,
+            :accuracy,
+            :updatedAt,
+            0
+        )
+        ON CONFLICT (user_id) DO UPDATE
+        SET location = EXCLUDED.location,
+            accuracy = EXCLUDED.accuracy,
+            updated_at = EXCLUDED.updated_at,
+            version = user_locations.version + 1
+        WHERE user_locations.updated_at <= EXCLUDED.updated_at
+        """, nativeQuery = true)
+    void upsertLocation(
+        @Param("userId") UUID userId,
+        @Param("latitude") double latitude,
+        @Param("longitude") double longitude,
+        @Param("accuracy") double accuracy,
+        @Param("updatedAt") Instant updatedAt
     );
 
     /**

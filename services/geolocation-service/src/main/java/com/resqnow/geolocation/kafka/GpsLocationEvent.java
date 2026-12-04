@@ -11,6 +11,10 @@ public record GpsLocationEvent(
     double latitude,
     double longitude,
     double accuracy,
-    Instant timestamp
+    Instant timestamp,
+    UUID incidentId
 ) {
+    public GpsLocationEvent(UUID userId, double latitude, double longitude, double accuracy, Instant timestamp) {
+        this(userId, latitude, longitude, accuracy, timestamp, null);
+    }
 }
