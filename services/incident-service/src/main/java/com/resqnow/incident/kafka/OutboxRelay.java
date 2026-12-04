@@ -10,12 +10,16 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class OutboxRelay {
+
+    private static final long SEND_TIMEOUT_SECONDS = 5L;
 
     private final OutboxEventRepository outboxEventRepository;
     private final KafkaTemplate<String, Object> kafkaTemplate;
@@ -23,23 +27,42 @@ public class OutboxRelay {
     @Scheduled(fixedDelay = 500)
     @Transactional
     public void publishPendingEvents() {
-        List<OutboxEvent> events = outboxEventRepository.findTop50ByPublishedFalseOrderByCreatedAtAsc();
+        List<OutboxEvent> events = outboxEventRepository.claimPendingEvents();
         if (events.isEmpty()) {
             return;
         }
 
+        List<OutboxEvent> confirmed = new ArrayList<>();
         Instant now = Instant.now();
+
         for (OutboxEvent event : events) {
-            kafkaTemplate.send(
-                KafkaTopicConfig.TOPIC_INCIDENT_EVENTS,
-                event.getAggregateId().toString(),
-                event.getPayload()
-            );
-            event.setPublished(true);
-            event.setPublishedAt(now);
-            log.info("Published outbox event {} ({}) for aggregate {}",
-                event.getId(), event.getEventType(), event.getAggregateId());
+            String targetTopic = (event.getTopic() != null && !event.getTopic().isBlank())
+                ? event.getTopic()
+                : KafkaTopicConfig.TOPIC_INCIDENT_EVENTS;
+            try {
+                kafkaTemplate.send(
+                    targetTopic,
+                    event.getAggregateId().toString(),
+                    event.getPayload()
+                ).get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+
+                event.setPublished(true);
+                event.setPublishedAt(now);
+                confirmed.add(event);
+                log.info("Published outbox event {} ({}) to topic {} for aggregate {}",
+                    event.getId(), event.getEventType(), targetTopic, event.getAggregateId());
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                log.warn("Interrupted while publishing outbox event {}", event.getId(), ie);
+                break;
+            } catch (Exception ex) {
+                log.error("Failed to publish outbox event {} to topic {}; will retry",
+                    event.getId(), targetTopic, ex);
+            }
         }
-        outboxEventRepository.saveAll(events);
+
+        if (!confirmed.isEmpty()) {
+            outboxEventRepository.saveAll(confirmed);
+        }
     }
 }

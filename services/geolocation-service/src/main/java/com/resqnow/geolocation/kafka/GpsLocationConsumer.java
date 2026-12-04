@@ -1,7 +1,5 @@
 package com.resqnow.geolocation.kafka;
 
-import com.resqnow.geolocation.entity.UserLocation;
-import com.resqnow.geolocation.mapper.LocationMapper;
 import com.resqnow.geolocation.repository.UserLocationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,12 +32,16 @@ public class GpsLocationConsumer {
         log.debug("Consuming batch of {} GPS location events", events.size());
 
         for (GpsLocationEvent event : events) {
-            UserLocation location = locationRepository.findById(event.userId())
-                .orElseGet(() -> UserLocation.builder().userId(event.userId()).build());
-            location.setLocation(LocationMapper.toPoint(event.latitude(), event.longitude()));
-            location.setAccuracy(event.accuracy());
-            location.setUpdatedAt(event.timestamp());
-            locationRepository.save(location);
+            if (event == null || event.userId() == null || event.timestamp() == null) {
+                continue;
+            }
+            locationRepository.upsertLocation(
+                event.userId(),
+                event.latitude(),
+                event.longitude(),
+                event.accuracy(),
+                event.timestamp()
+            );
         }
     }
 }

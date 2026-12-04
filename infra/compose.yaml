@@ -14,11 +14,11 @@ services:
       - postgres_resqnow_data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-resqnow_db}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-resqnow_db}"]
       interval: 5s
       timeout: 5s
-      retries: 5
-      start_period: 10s
+      retries: 10
+      start_period: 15s
     networks:
       - app-network
     restart: unless-stopped
@@ -79,10 +79,16 @@ services:
       - /bin/sh
       - -ec
       - |
-        for database in resqnow_auth resqnow_incident resqnow_geolocation; do
+        until pg_isready -h postgres-resqnow -U "$$POSTGRES_USER" -d postgres; do
+          sleep 1
+        done
+        for database in resqnow_auth resqnow_incident resqnow_geolocation resqnow_notification; do
           if ! psql -h postgres-resqnow -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$$database'" | grep -q 1; then
             psql -h postgres-resqnow -U "$$POSTGRES_USER" -d postgres -c "CREATE DATABASE \"$$database\""
           fi
+        done
+        for database in resqnow_incident resqnow_geolocation; do
+          psql -h postgres-resqnow -U "$$POSTGRES_USER" -d "$$database" -c "CREATE EXTENSION IF NOT EXISTS postgis"
         done
     depends_on:
       postgres-resqnow:
@@ -114,6 +120,8 @@ services:
     depends_on:
       postgres-resqnow:
         condition: service_healthy
+      postgres-databases:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     healthcheck:
@@ -138,11 +146,14 @@ services:
       JWT_PUBLIC_KEY_PATH: ${JWT_PUBLIC_KEY_PATH:-classpath:keys/resqnow-rsa-public.pem}
       JWT_ISSUER: resqnow-auth
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC_NOTIFICATION_EVENTS: ${KAFKA_TOPIC_NOTIFICATION_EVENTS:-notifications.events}
     ports:
       - "${INCIDENT_PORT:-8082}:8082"
     depends_on:
       postgres-resqnow:
         condition: service_healthy
+      postgres-databases:
+        condition: service_completed_successfully
       kafka:
         condition: service_healthy
     healthcheck:
@@ -167,11 +178,14 @@ services:
       JWT_PUBLIC_KEY_PATH: ${JWT_PUBLIC_KEY_PATH:-classpath:keys/resqnow-rsa-public.pem}
       JWT_ISSUER: resqnow-auth
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC_NOTIFICATION_EVENTS: ${KAFKA_TOPIC_NOTIFICATION_EVENTS:-notifications.events}
     ports:
       - "${GEOLOCATION_PORT:-8083}:8083"
     depends_on:
       postgres-resqnow:
         condition: service_healthy
+      postgres-databases:
+        condition: service_completed_successfully
       kafka:
         condition: service_healthy
     healthcheck:
@@ -180,6 +194,58 @@ services:
       timeout: 5s
       retries: 12
       start_period: 30s
+    networks:
+      - app-network
+
+  notification-service:
+    build:
+      context: ../services/notification-service
+      dockerfile: Dockerfile
+    container_name: notification-service
+    restart: unless-stopped
+    environment:
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8084
+      SERVER_ENV: ${NOTIFICATION_ENV:-development}
+      ENABLE_TEST_ROUTES: ${NOTIFICATION_ENABLE_TEST_ROUTES:-false}
+      DB_HOST: postgres-resqnow
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DB_NAME: resqnow_notification
+      DB_SSL_MODE: disable
+      KAFKA_BROKERS: kafka:9092
+      SERVICE_NAME: notification-service
+      KAFKA_TOPIC_EVENTS: ${KAFKA_TOPIC_NOTIFICATION_EVENTS:-notifications.events}
+      KAFKA_TOPIC_RETRY: ${KAFKA_TOPIC_NOTIFICATION_RETRY:-notifications.retry}
+      KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_NOTIFICATION_DLQ:-notifications.dlq}
+      KAFKA_CONSUMER_GROUP: notification-service-group
+      WORKER_COUNT: ${NOTIFICATION_WORKER_COUNT:-4}
+      QUEUE_SIZE: ${NOTIFICATION_QUEUE_SIZE:-1000}
+      JWT_PUBLIC_KEY_PATH: /app/configs/keys/resqnow-rsa-public.pem
+      JWT_ISSUER: resqnow-auth
+      FCM_CREDENTIALS_PATH: /app/configs/firebase.json
+      INTERNAL_API_KEY: ${NOTIFICATION_INTERNAL_API_KEY:?NOTIFICATION_INTERNAL_API_KEY must be set}
+      RETRY_MAX_ATTEMPTS: 3
+      RETRY_INITIAL_DELAY: 1s
+      RETRY_MAX_DELAY: 30s
+      RETRY_JITTER_RATIO: 0.2
+      LOG_LEVEL: ${NOTIFICATION_LOG_LEVEL:-info}
+    ports:
+      - "127.0.0.1:${NOTIFICATION_PORT:-8084}:8084"
+    depends_on:
+      postgres-resqnow:
+        condition: service_healthy
+      postgres-databases:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8084/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
     networks:
       - app-network
 
@@ -197,7 +263,7 @@ services:
       KONG_ADMIN_LISTEN: 0.0.0.0:8001
     ports:
       - "${KONG_PROXY_PORT:-8080}:8000"
-      - "${KONG_ADMIN_PORT:-8001}:8001"
+      - "127.0.0.1:${KONG_ADMIN_PORT:-8001}:8001"
     volumes:
       - ./kong/kong.yml:/kong/kong.yml:ro
     depends_on:

@@ -9,7 +9,7 @@ Le frontend permet à trois profils de travailler dans une application de secour
 
 | Rôle | Parcours principal |
 |---|---|
-| `USER` | Créer une alerte SOS/incident, voir ses signalements, suivre les mises à jour et consulter les secouristes proches. |
+| `USER` | Créer une alerte SOS/incident, voir ses signalements et suivre les secouristes affectés à ses incidents (pas les positions de tous les secouristes proches). |
 | `RESPONDER` | Se rendre disponible, transmettre sa position, trouver des incidents proches, accepter/refuser une intervention et mettre à jour son avancement. |
 | `ADMIN` | Consulter les statistiques et utilisateurs, attribuer les rôles, suspendre, bannir et réactiver les comptes. |
 
@@ -24,10 +24,11 @@ Le dépôt mobile contient déjà une base Expo avec Redux Toolkit, React Naviga
 - accueil SOS, création d’incident et état de disponibilité secouriste;
 - liste/détail d’incidents et actions secouriste;
 - carte Mapbox avec incidents/secouristes;
+- enregistrement du token push natif, écoute des notifications et préférences;
 - profil en lecture seule et déconnexion;
 - aperçu admin et gestion d’utilisateurs.
 
-Des trous importants restent à combler ou à vérifier : login social, parcours OTP/email vérifié, historique/révocation des sessions, gestion d’erreurs hors ligne cohérente, états d’incidents réellement actualisés, tests fonctionnels des parcours et sécurisation du bootstrap. La carte nécessite un jeton Mapbox public via configuration d’environnement. Le profil n’a pas d’API de modification.
+L’authentification prévue pour le frontend actuel est exclusivement par email et mot de passe. Aucun parcours social ou OTP n’est à implémenter. La carte interroge actuellement les données toutes les 12 secondes; ce polling ne suit pas le déplacement d’un secouriste avec une précision suffisante. Le GPS du secouriste est envoyé par HTTP environ toutes les 15 secondes avec un seuil de déplacement de 10 m. Le push et ses réglages sont déjà partiellement présents, mais le dispatch incident → secouristes proches → push n’est pas raccordé. Les autres points à compléter ou vérifier sont l’historique/révocation des sessions, la gestion d’erreurs hors ligne, les tests fonctionnels et la sécurisation du bootstrap. La carte nécessite un jeton Mapbox public configuré par environnement. Le profil n’a pas d’API de modification.
 
 ### Modules existants à réutiliser
 
@@ -37,6 +38,7 @@ Des trous importants restent à combler ou à vérifier : login social, parcours
 - `mobile/src/features/incidents/` : API, modèles, hooks, liste et modales.
 - `mobile/src/features/geolocation/` : GPS, disponibilité et recherche de secouristes.
 - `mobile/src/features/map/` : écran Mapbox.
+- `mobile/src/features/notifications/` : enregistrement token, préférences et listeners push.
 - `mobile/src/features/admin/` : statistiques et gestion utilisateur.
 
 Conserver l’organisation feature-first, typer les DTOs et mutualiser les états loading/error/empty au lieu de dupliquer la logique dans les écrans.
@@ -44,11 +46,12 @@ Conserver l’organisation feature-first, typer les DTOs et mutualiser les état
 ## 3. Configuration API et règles communes
 
 - Base URL pilotée par `EXPO_PUBLIC_API_URL`; le fallback actuel est une URL publique codée dans le client. Fournir des configurations explicites dev/test/prod et éviter tout secret dans les variables `EXPO_PUBLIC_*`.
-- Préfixes servis par Kong : `/api/v1/auth`, `/api/v1/users`, `/api/v1/sessions`, `/api/v1/admin`, `/api/v1/roles`, `/api/v1/permissions`, `/api/v1/incidents`, `/api/v1/locations`, `/api/v1/responders`.
+- Préfixes servis par Kong : `/api/v1/auth`, `/api/v1/users`, `/api/v1/sessions`, `/api/v1/admin`, `/api/v1/roles`, `/api/v1/permissions`, `/api/v1/incidents`, `/api/v1/locations`, `/api/v1/responders`, `/api/v1/notifications`.
 - Envoyer `Authorization: Bearer <accessToken>` pour les routes privées. Les requêtes d’inscription/login doivent aussi avoir les métadonnées appareil attendues : `X-Device-Id`, `X-Device-Name`, `X-Platform`. En login, ces valeurs sont également des propriétés requises du JSON.
 - Les coordonnées sont transmises comme nombres décimaux : `latitude` entre -90 et 90, `longitude` entre -180 et 180. Mapbox attend `[longitude, latitude]` pour son API de carte.
 - Traiter explicitement `401` (refresh une fois), `403` (permissions), `409` (conflit), erreurs de validation, timeout et indisponibilité réseau. Afficher un retour visible et actionnable, sans créer un faux état de succès.
-- Certains endpoints retournent `204 No Content`; ne pas tenter de parser un corps JSON. `POST /locations/stream` retourne `202 Accepted`, ce qui signifie que la position est mise en file, pas nécessairement persistée.
+- Certains endpoints retournent `204 No Content`; ne pas tenter de parser un corps JSON. `POST /api/v1/locations/stream` retourne `202 Accepted`, ce qui signifie que la position est mise en file, pas nécessairement persistée.
+- Pour le futur canal temps réel, REST sert à charger un snapshot et resynchroniser; WebSocket sert aux changements fréquents. Les deux doivent appliquer le même contrôle d’accès incident.
 - Prévoir boutons désactivés pendant l’envoi, prévention de double-tap et rafraîchissement après mutation. Il n’existe pas d’idempotency key pour SOS.
 
 ## 4. Parcours fonctionnels et contrat HTTP
@@ -61,9 +64,7 @@ Toutes les URLs ci-dessous sont relatives à `EXPO_PUBLIC_API_URL`.
 
 1. Splash/bootstrap (lecture du stockage et restauration de session).
 2. Bienvenue, connexion, inscription.
-3. Connexion sociale si le produit conserve cette option.
-4. Gestion des sessions et déconnexion.
-5. Vérification email / OTP seulement après activation effective du service email et rattachement de la vérification au compte.
+3. Gestion des sessions et déconnexion.
 
 #### Endpoints
 
@@ -71,7 +72,6 @@ Toutes les URLs ci-dessous sont relatives à `EXPO_PUBLIC_API_URL`.
 |---|---|
 | `POST /api/v1/auth/register` | JSON `{ fullName, email, phoneNumber, password }`; `fullName` ≤150, téléphone ≤30, mot de passe 8–100. Retour `201` avec `{ tokens, user }`. |
 | `POST /api/v1/auth/login` | JSON `{ email, password, deviceId, deviceName, platform }`; `deviceId` et `platform` obligatoires. Retour `{ tokens, user }`. |
-| `POST /api/v1/auth/social` | JSON `{ token, provider, deviceId, deviceName, platform }`, provider accepté par le backend (Google/Facebook). Retour `{ tokens, user }`. |
 | `POST /api/v1/auth/refresh` | JSON `{ refreshToken }`; remplace et stocke les deux jetons. |
 | `POST /api/v1/auth/logout` | JSON `{ refreshToken }`; retour `204`. Effacer localement même si l’API est momentanément indisponible. |
 | `POST /api/v1/auth/logout-all` | Bearer requis, aucun corps; retour `204`. |
@@ -79,8 +79,6 @@ Toutes les URLs ci-dessous sont relatives à `EXPO_PUBLIC_API_URL`.
 | `GET /api/v1/sessions` / `GET /api/v1/sessions/active` | Liste des sessions du compte courant. |
 | `DELETE /api/v1/sessions/{sessionId}` | Révoque une autre session du même compte; retour `204`. |
 | `GET /api/v1/auth/.well-known/jwks.json` | Clé publique JWKS, normalement consommée par les services et non par l’écran mobile. |
-| `POST /api/v1/auth/otp/request` | JSON `{ email, purpose }`; actuellement aucun email réel n’est envoyé. |
-| `POST /api/v1/auth/otp/verify` | JSON `{ email, code, purpose }`; retour `204`, mais le résultat n’est pas lié à l’activation du compte. Ne pas présenter ces deux routes comme un parcours fonctionnel tant que le backend n’est pas complété. |
 
 Le profil retourné contient notamment `id`, `fullName`, `email`, `phoneNumber`, `accountStatus`, `authProvider`, `roles`, `permissions`, `createdAt`, `updatedAt`. Les jetons contiennent `accessToken`, `refreshToken`, `tokenType` et leurs dates d’expiration.
 
@@ -116,7 +114,7 @@ Un SOS est une action à fort impact : confirmation adaptée, anti-double-envoi,
 
 Valeurs de statut incident : `SEARCHING`, `IN_PROGRESS`, `RESOLVED`, `CANCELLED`. Prévoir un libellé et une couleur accessibles pour chacun, un état vide, le pull-to-refresh et le détail avec coordonnées/horodatage.
 
-Le backend n’offre ni pagination ni événement entrant WebSocket/SSE/push pour les mises à jour d’incidents. La version actuelle doit utiliser rafraîchissement manuel et, si nécessaire, polling à intervalle raisonnable avec arrêt en arrière-plan, backoff en cas d’erreur et indication de fraîcheur. Le libellé « temps réel » ne doit pas être utilisé comme garantie.
+Le backend n’offre pas encore de flux WebSocket/SSE pour les mises à jour ou positions. Le service push existe, mais il n’est pas raccordé au dispatch de proximité (voir 4.5). À l’instant, `MapScreen` recharge incidents et secouristes toutes les 12 secondes. Le polling peut rester un fallback temporaire en foreground, avec arrêt en arrière-plan, prévention des requêtes qui se chevauchent, backoff et indication de fraîcheur; il ne constitue pas le flux live cible.
 
 ### 4.4 Mode secouriste
 
@@ -147,7 +145,61 @@ L’ordre des transitions est `ACCEPTED → EN_ROUTE → ARRIVED → WITHDRAWN`;
 - Présenter les distances en unités lisibles et différencier position courante, incident `SEARCHING`, intervention `IN_PROGRESS` et secouriste disponible.
 - Le mobile actuel utilise Mapbox GL JS via WebView et attend `EXPO_PUBLIC_MAPBOX_TOKEN` (token public restreint aux usages nécessaires). Prévoir attribution cartographique et états sans token, chargement, erreur et permission GPS refusée.
 
-### 4.5 Profil et sécurité de compte
+#### Comportement cartographique à implémenter
+
+1. Charger un snapshot REST des incidents autorisés, des secouristes disponibles qui peuvent être affichés à ce rôle, des participants affectés aux incidents et de leurs positions récentes. Ensuite, consommer le flux live décrit ci-dessous; ne pas relancer tous les appels REST de carte toutes les 12 secondes en fonctionnement normal.
+2. `RESPONDER`/`ADMIN` peuvent voir les incidents actifs de leur périmètre et les secouristes disponibles selon les règles de dispatch. Par défaut, `USER` voit ses incidents et uniquement les secouristes affectés à ses incidents, pas les positions de tous les secouristes disponibles. Toujours appliquer le contrôle d’accès serveur.
+3. Après acceptation, montrer un marqueur distinct pour le secouriste affecté, son statut (`ACCEPTED`, `EN_ROUTE`, `ARRIVED`), l’heure de dernière position et, si disponible, la trace réellement parcourue sous forme GeoJSON `LineString`. Sur chaque nouvelle position live, déplacer le marqueur et actualiser la trace sans recréer toute la carte.
+4. Afficher l’écart courant sous le libellé **Distance directe**. Il est calculé entre la dernière position et l’incident sur `GEOGRAPHY` (mètres). `ST_Length(route_raw::geography)` représente la longueur du trajet GPS déjà parcouru; si utile, l’afficher séparément comme **Parcours effectué**. Ce n’est ni la distance restante ni un itinéraire routier. Ne pas afficher d’ETA sans service de routage.
+5. Si les coordonnées manquent ou sont périmées, ne pas inventer de coordonnées, ne pas placer de marqueur au centre de la carte et ne pas déplacer un secouriste à partir d’une interpolation présentée comme une position réelle. Montrer « Position indisponible » ou « Position datant de … ».
+6. Dans `MapScreen.tsx`, supprimer le fallback qui construit des latitudes/longitudes synthétiques pour les secouristes sans coordonnées. Les échecs REST/socket doivent conserver le dernier état valide avec un indicateur périmé et action « Réessayer », plutôt que vider silencieusement les marqueurs.
+
+#### API de suivi proposée — à créer côté backend
+
+Ces routes ne sont pas encore implémentées; ce sont des contrats recommandés, à faire correspondre à la conception backend et à déclarer dans Kong :
+
+| Méthode et route proposée | Contrat |
+|---|---|
+| `GET /api/v1/incidents/{incidentId}/tracking` | Snapshot autorisé des secouristes affectés : `incidentId`, `responders[]` contenant `responderId`, `status`, `position { latitude, longitude, accuracy, recordedAt }`, `distanceDirectMeters`, `routeGeoJson?`, `routeLengthMeters?`. Retourner les coordonnées seulement au créateur, aux participants et aux admins. |
+| `WS /api/v1/realtime` (ou chemin équivalent) | Connexion authentifiée par un mécanisme qui ne place pas le JWT dans les logs/URL; abonnement à un incident autorisé; événements versionnés `incident.updated` et `responder.location.updated`. Reconnexion avec reprise par snapshot REST. Kong doit autoriser/proxyfier correctement l’upgrade WebSocket. |
+
+Exemple de message de position live : `{ type, eventId, sequence, incidentId, missionId, responderId, position: { latitude, longitude, accuracy, recordedAt }, distanceDirectMeters, routeGeoJson?, routeLengthMeters? }`. Valider à la réception le type et l’incident, ignorer doublons/versions antérieures et ne pas faire confiance à l’identité ou aux permissions déclarées dans un message client.
+
+Le hook de carte doit ouvrir/fermer le socket selon l’écran et l’état de l’application, reprendre après perte réseau avec délai progressif, charger le snapshot à la reconnexion, ne pas appliquer un point plus ancien que le dernier reçu et afficher l’horodatage de la donnée. Tant que ce backend n’est pas disponible, conserver le polling actuel comme fallback clairement identifié et configurable, sans le qualifier de suivi temps réel.
+
+### 4.5 Notifications push et alertes de dispatch
+
+#### Socle déjà présent
+
+- Au démarrage, `App.tsx` installe `PushNotificationManager`, configure l’affichage foreground, attache les listeners de réception/clic et appelle l’enregistrement du token lorsque l’utilisateur est authentifié.
+- `PushNotificationService` récupère le token natif via `expo-notifications`, l’enregistre auprès du backend, synchronise les rotations de token et désenregistre l’appareil au logout.
+- La section de préférences du profil utilise les endpoints et permet d’activer/désactiver les familles d’alertes. Le backend a un historique consultable.
+- L’intégration push doit être vérifiée sur de vrais appareils Android/iOS avec le provider FCM et la configuration native iOS nécessaires; un simulateur ne prouve pas la livraison.
+
+#### Endpoints déjà présents
+
+| Méthode et route | Utilisation frontend |
+|---|---|
+| `POST /api/v1/notifications/devices` | Authentifié : `{ device_id, platform, push_token, app_version?, device_name? }`; enregistrer après permission OS accordée. |
+| `GET /api/v1/notifications/devices` | Lister les appareils enregistrés du compte si une UI de gestion est souhaitée. |
+| `DELETE /api/v1/notifications/devices/{device_id}` | Désenregistrer cet appareil au logout ou à la demande. |
+| `GET /api/v1/notifications/preferences` | Charger `{ incident_updates, dispatch_alerts, responder_updates, system_alerts }`. |
+| `PUT /api/v1/notifications/preferences` | Enregistrer les préférences correspondantes. |
+| `GET /api/v1/notifications/my?limit=20&offset=0` | Historique paginé côté service; ajouter un écran inbox si demandé. |
+
+Les appels `POST /api/v1/notifications/events`, `/send-direct` et `/test/*` ne sont pas des endpoints frontend : ils sont destinés aux producteurs/services de confiance ou au test local. Ne jamais embarquer de clé interne dans l’application mobile.
+
+#### Parcours dispatch à raccorder (backend requis)
+
+1. Sur `POST /api/v1/incidents`, le backend enregistre l’incident et publie durablement un événement `incident.created`.
+2. Le service de dispatch recherche les secouristes opt-in, disponibles et dont la dernière position est fraîche, en excluant l’auteur. Reprendre le comportement progressif déjà configuré : chercher successivement à 1, 3, 5 puis 10 km; retenir le premier rayon contenant des secouristes et notifier tous les candidats éligibles de ce rayon. Si aucun n’est trouvé au rayon maximal, l’interface de l’auteur doit pouvoir signaler qu’aucun secouriste disponible n’a été localisé, sans prétendre qu’une push a été livrée.
+3. Le dispatch produit un événement `EventEnvelope` compatible avec notification-service sur son topic configuré (actuellement le nom de configuration est `KAFKA_TOPIC_NOTIFICATION_EVENTS`, dont la valeur locale ne correspond pas au topic `incident-events`). Le payload doit inclure un `event_id` stable, `event_type` documenté, `version`, `producer`, `occurred_at`, `target.type=RESPONDER`, les `responder_ids` ciblés et `data.incident_id`/les détails minimaux. Aligner le topic et le schéma avec l’implémentation réelle avant intégration.
+4. Le service notifications applique `dispatch_alerts`, persiste l’événement de façon idempotente et livre le push. La notification contient `incidentId` et un identifiant/écran de destination. Au tap, ouvrir le détail de CET incident, recharger son état via REST, et appliquer l’autorisation; ne pas simplement ouvrir la carte ou une liste sans sélectionner l’incident.
+5. À l’acceptation, mettre à jour l’écran de l’auteur et informer les participants concernés; ne pas envoyer de nouvelle alerte SOS à tous les secouristes pour chaque point GPS. Les positions fréquentes sont diffusées par WebSocket lorsque l’application est au premier plan, pas sous forme de push.
+
+Gérer permission refusée, token non disponible, appareil non physique, app hors ligne, notification reçue en foreground/background/état fermé, token renouvelé et logout. Une push est une tentative de livraison dépendante du système/appareil; le succès de création d’incident ne doit pas dépendre du token push.
+
+### 4.6 Profil et sécurité de compte
 
 Le backend ne fournit pas de route de modification du profil, téléphone, mot de passe ou suppression de compte. Le frontend peut afficher les champs renvoyés par `/users/me` mais ne doit pas présenter de bouton « enregistrer » sans API.
 
@@ -155,7 +207,7 @@ Fonctions disponibles : voir les sessions, révoquer une session spécifique, se
 
 Ne pas utiliser `GET /api/v1/users/{userId}` pour une consultation publique : cette route retourne un DTO privé et son contrôle d’accès serveur est insuffisant.
 
-### 4.6 Administration
+### 4.7 Administration
 
 #### Écrans à fournir
 
@@ -191,15 +243,16 @@ Le service auth contient également des routes de catalogue `GET/POST/PUT/DELETE
 
 ## 6. Éléments non fournis par le backend — ne pas simuler
 
-Les fonctions suivantes ne sont pas des contrats disponibles dans le backend inspecté. Elles nécessitent une évolution backend avant intégration frontend :
+Les fonctions suivantes ne sont pas des contrats disponibles ou complets dans le backend inspecté. Elles nécessitent une évolution backend avant intégration frontend :
 
-- Notifications push, SMS, email réellement délivré et abonnement temps réel aux changements d’incident.
+- Dispatch de proximité et livraison push d’une alerte incident aux secouristes (le socle push existe, mais les événements ne sont pas raccordés).
+- Flux WebSocket de positions/incidents, API protégée de snapshot de mission et persistance effective des traces de mission.
+- SMS, email d’urgence et routage/navigation/ETA.
 - Édition de profil, changement/récupération du mot de passe et suppression de compte.
 - Upload de photos/vidéos, pièces jointes, commentaires ou chat.
-- Routage/navigation, ETA, itinéraire des secouristes et API d’enregistrement des missions `LineString`.
+- API d’enregistrement des missions `LineString`.
 - CRUD des zones de secours/risque malgré les tables et quelques méthodes repository.
 - Consultation publique des profils sécurisée, pagination serveur, recherche et filtres complets.
-- Vérification email obligatoire et processus métier de validation OTP.
 
 Ne pas inventer d’URLs ou présenter ces fonctions comme actives. Formaliser le contrat serveur et les règles de confidentialité avant leur développement.
 
@@ -207,21 +260,28 @@ Ne pas inventer d’URLs ou présenter ces fonctions comme actives. Formaliser l
 
 1. **API/types** : centraliser les URLs, types de réponse/erreur et DTO de chaque service; vérifier les rôles et les états enum.
 2. **Auth/session** : SecureStore, refresh sans concurrence, bootstrap honnête, fermeture de session et états offline.
-3. **Localisation** : permission, position foreground, disponibilité secouriste, reprise après erreur et envoi modéré.
-4. **Incidents** : création SOS, liste personnelle, détail, annulation/résolution et états loading/empty/error.
-5. **Secouriste** : dispatch proche, acceptation/refus, progression de statut, rafraîchissement.
-6. **Carte** : Mapbox, filtres, marqueurs, actualisation et attribution.
-7. **Administration** : statistiques, utilisateurs, changements de rôle/statut, après validation des correctifs RBAC.
-8. **Qualité** : tests API/hook, tests de parcours selon les rôles, validation Android/iOS, hors ligne, CORS web et permissions GPS.
+3. **API dispatch/notifications** : aligner le schéma de l’événement incident, topic Kafka, service géolocalisation et notification-service; tester déduplication et échec FCM.
+4. **Localisation mission** : démarrer/arrêter la collecte selon disponibilité et mission; associer les points à la mission validée par backend; choisir intervalles/permissions foreground et background avant d’implémenter.
+5. **Incidents/secouriste** : création SOS, recherche nearby, acceptation/refus, statut, trace persistée et accès au snapshot autorisé.
+6. **Carte temps réel** : snapshot REST, WebSocket via Kong, marqueurs réels seulement, ligne GeoJSON, distance directe vs parcours effectué, reprise et fallback polling.
+7. **Push frontend** : permission, registration/desregistration token, préférences, inbox si souhaité et deep-link au bon incident.
+8. **Administration** : statistiques, utilisateurs, changements de rôle/statut, après validation des correctifs RBAC.
+9. **Qualité** : tests API/hook, tests d’intégration Kafka/PostGIS/notifications, tests de parcours par rôle, Android/iOS réel, background/foreground, hors ligne, CORS et reconnexion.
 
 ## 8. Critères d’acceptation minimum
 
 - Un nouvel utilisateur peut s’inscrire/se connecter et récupérer sa session après redémarrage sans identité fictive.
 - Un utilisateur peut créer une alerte avec les coordonnées réellement obtenues et retrouver son statut dans « Mes incidents ».
-- Un secouriste peut basculer sa disponibilité, apparaître seulement si sa dernière position est fraîche, accepter/refuser et faire avancer son statut.
-- La carte indique clairement l’âge des données et se rafraîchit sans promesse de push temps réel.
+- Le backend détecte les secouristes disponibles avec une position fraîche par rayon progressif, exclut le créateur et produit une notification de dispatch dédupliquée pour les candidats correspondants.
+- Un secouriste ayant reçu une push ouvre directement le détail de l’incident concerné; l’application ne suppose pas que l’envoi FCM équivaut à une lecture ou acceptation.
+- Un secouriste peut basculer sa disponibilité, accepter/refuser et faire avancer son statut; l’enregistrement GPS d’une mission active est envoyé avec contexte validé par le backend, puis arrêté à la fin/retrait.
+- La carte montre les incidents autorisés et les secouristes correspondants; après acceptation, elle reçoit des positions réelles versionnées et affiche la trace parcourue. Aucun marqueur synthétique n’est permis.
+- Le propriétaire d’un incident ne voit que les secouristes affectés à son incident; les autres positions ne sont jamais exposées au client USER.
+- Le libellé **Distance directe** correspond à `ST_Distance` entre les deux positions en geography; **Parcours effectué** correspond à `ST_Length` de la ligne GPS. Aucune distance de route restante/ETA n’est affichée sans service de routage.
+- Le canal live se reconnecte, récupère un nouveau snapshot REST, ignore les messages en double/anciens et affiche l’âge des positions. Le polling 12 secondes n’est qu’un fallback temporaire foreground.
+- Les push device/preferences sont intégrés aux routes existantes; un échec d’enregistrement push ne bloque pas la création SOS.
 - Un compte non admin ne voit pas les fonctions admin dans l’interface; les tests d’intégration backend prouvent aussi son interdiction d’accès.
 - Un admin peut consulter les statistiques et gérer un utilisateur après validation serveur; erreurs et mutations sont toujours visibles.
 - Refus GPS, absence réseau, timeout, token expiré, `403`, réponse vide `204` et réponse `202` sont traités sans état « succès » mensonger.
-- Les coordonnées, jetons et OTP ne sont jamais écrits dans les logs applicatifs/analytics.
+- Les coordonnées et jetons ne sont jamais écrits dans les logs applicatifs/analytics.
 

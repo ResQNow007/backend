@@ -37,19 +37,18 @@ public class GeolocationService {
 
     @Transactional
     public LocationResponse updateLocation(UUID userId, LocationUpdateRequest request) {
-        UserLocation location = locationRepository.findById(userId)
-            .orElseGet(() -> UserLocation.builder().userId(userId).build());
-
         Instant now = Instant.now();
-        location.setLocation(LocationMapper.toPoint(request.latitude(), request.longitude()));
-        location.setAccuracy(request.accuracy());
-        location.setUpdatedAt(now);
-
-        LocationResponse response = LocationMapper.toLocationResponse(locationRepository.save(location));
-        gpsLocationProducer.sendLocationUpdate(
-            new GpsLocationEvent(userId, request.latitude(), request.longitude(), request.accuracy(), now)
+        locationRepository.upsertLocation(
+            userId,
+            request.latitude(),
+            request.longitude(),
+            request.accuracy(),
+            now
         );
-        return response;
+        gpsLocationProducer.sendLocationUpdate(
+            new GpsLocationEvent(userId, request.latitude(), request.longitude(), request.accuracy(), now, request.incidentId())
+        );
+        return new LocationResponse(userId, request.latitude(), request.longitude(), request.accuracy(), now);
     }
 
     /**
@@ -58,7 +57,7 @@ public class GeolocationService {
      */
     public void streamLocation(UUID userId, LocationUpdateRequest request) {
         gpsLocationProducer.sendLocationUpdate(
-            new GpsLocationEvent(userId, request.latitude(), request.longitude(), request.accuracy(), Instant.now())
+            new GpsLocationEvent(userId, request.latitude(), request.longitude(), request.accuracy(), Instant.now(), request.incidentId())
         );
     }
 
@@ -74,6 +73,13 @@ public class GeolocationService {
         return locationRepository.findById(userId)
             .map(LocationMapper::toLocationResponse)
             .orElseThrow(() -> new ResourceNotFoundException("Location not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public AvailabilityResponse getAvailability(UUID responderId) {
+        return availabilityRepository.findById(responderId)
+            .map(LocationMapper::toAvailabilityResponse)
+            .orElseGet(() -> new AvailabilityResponse(responderId, false, null));
     }
 
     @Transactional
@@ -96,10 +102,24 @@ public class GeolocationService {
      */
     @Transactional(readOnly = true)
     public NearbyRespondersResponse findRespondersWithProgressiveRadius(double latitude, double longitude) {
+        return findRespondersWithProgressiveRadiusExcluding(latitude, longitude, null);
+    }
+
+    @Transactional(readOnly = true)
+    public NearbyRespondersResponse findRespondersWithProgressiveRadiusExcluding(
+        double latitude,
+        double longitude,
+        UUID excludeUserId
+    ) {
         for (Integer radiusKm : dispatchProperties.searchRadiiKm()) {
             NearbyRespondersResponse response = findWithinRadius(latitude, longitude, radiusKm);
-            if (!response.responders().isEmpty()) {
-                return response;
+            List<NearbyResponderResponse> filtered = excludeUserId == null
+                ? response.responders()
+                : response.responders().stream()
+                    .filter(r -> !excludeUserId.equals(r.responderId()))
+                    .toList();
+            if (!filtered.isEmpty()) {
+                return new NearbyRespondersResponse(radiusKm, filtered);
             }
         }
         int finalRadius = dispatchProperties.searchRadiiKm().getLast();

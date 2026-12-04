@@ -7,6 +7,7 @@ import com.resqnow.auth.entity.Role;
 import com.resqnow.auth.entity.User;
 import com.resqnow.auth.exception.ResourceAlreadyExistsException;
 import com.resqnow.auth.exception.ResourceNotFoundException;
+import com.resqnow.auth.exception.UnauthorizedOperationException;
 import com.resqnow.auth.mapper.RoleMapper;
 import com.resqnow.auth.mapper.UserMapper;
 import com.resqnow.auth.repository.RoleRepository;
@@ -14,6 +15,8 @@ import com.resqnow.auth.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +32,7 @@ public class RoleService {
 
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
+    private final SessionService sessionService;
 
     @Transactional
     public RoleDto createRole(String name, String description) {
@@ -109,6 +113,7 @@ public class RoleService {
 
     @Transactional
     public void assignRoleToUser(UUID userId, UUID roleId) {
+        ensureNotSelfModification(userId);
 
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new ResourceNotFoundException(
@@ -118,10 +123,13 @@ public class RoleService {
         Role role = findRoleById(roleId);
 
         user.getRoles().add(role);
+        userRepository.save(user);
+        sessionService.revokeAllSessions(userId, "ROLES_UPDATED");
     }
 
     @Transactional
     public void removeRoleFromUser(UUID userId, UUID roleId) {
+        ensureNotSelfModification(userId);
 
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new ResourceNotFoundException(
@@ -131,10 +139,13 @@ public class RoleService {
         Role role = findRoleById(roleId);
 
         user.getRoles().remove(role);
+        userRepository.save(user);
+        sessionService.revokeAllSessions(userId, "ROLES_UPDATED");
     }
 
     @Transactional
     public UserAdminDto updateUserRoles(UUID userId, Set<String> roleNames) {
+        ensureNotSelfModification(userId);
 
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new ResourceNotFoundException(
@@ -155,8 +166,18 @@ public class RoleService {
 
         user.setRoles(newRoles);
         User savedUser = userRepository.save(user);
+        sessionService.revokeAllSessions(userId, "ROLES_UPDATED");
 
         return UserMapper.toAdminDto(savedUser);
+    }
+
+    private void ensureNotSelfModification(UUID targetUserId) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof UUID actorId) {
+            if (actorId.equals(targetUserId)) {
+                throw new UnauthorizedOperationException("Users cannot modify their own roles");
+            }
+        }
     }
 
     private Role findRoleById(UUID roleId) {
