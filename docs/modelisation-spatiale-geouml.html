@@ -1,0 +1,303 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Modélisation spatiale GeoUML — Backend ResQNow</title><style>@page{size:420mm 297mm;margin:0}html,body{margin:0;padding:0}svg{display:block;width:420mm;height:297mm}</style></head><body><svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1700" viewBox="0 0 2400 1700" font-family="Arial, Helvetica, sans-serif" font-size="13">
+<rect width="2400" height="1700" fill="#fff"/>
+<defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#e9e9e9" stroke-width="1"/></pattern></defs>
+<rect width="2400" height="1700" fill="url(#g)"/>
+<rect x="20" y="16" width="1500" height="62" fill="#fdc52d"/>
+<text x="36" y="58" font-weight="bold" font-size="30">Modélisation Spatiale : GeoUML, ISO 19100 — Backend ResQNow (toutes les tables)</text>
+<text x="2370" y="52" text-anchor="end" font-size="16" fill="#444">PostgreSQL 16 + PostGIS · SRID 4326 (WGS 84)</text>
+<rect x="30" y="130" width="730" height="860" fill="none" stroke="#7a7a7a" stroke-width="1.3" stroke-dasharray="2 0"/>
+<rect x="30" y="104" width="204.8" height="26" fill="#f4f4f4" stroke="#7a7a7a" stroke-width="1.3"/>
+<text x="40" y="122" font-weight="bold" font-size="13">«package» auth-service</text>
+<text x="752" y="148" text-anchor="end" font-size="12" fill="#666" font-style="italic">BD : resqnow_auth</text>
+<rect x="30" y="1050" width="730" height="620" fill="none" stroke="#7a7a7a" stroke-width="1.3" stroke-dasharray="2 0"/>
+<rect x="30" y="1024" width="263.6" height="26" fill="#f4f4f4" stroke="#7a7a7a" stroke-width="1.3"/>
+<text x="40" y="1042" font-weight="bold" font-size="13">«package» geolocation-service</text>
+<text x="752" y="1068" text-anchor="end" font-size="12" fill="#666" font-style="italic">BD : resqnow_geolocation</text>
+<rect x="800" y="130" width="1570" height="1150" fill="none" stroke="#7a7a7a" stroke-width="1.3" stroke-dasharray="2 0"/>
+<rect x="800" y="104" width="238.4" height="26" fill="#f4f4f4" stroke="#7a7a7a" stroke-width="1.3"/>
+<text x="810" y="122" font-weight="bold" font-size="13">«package» incident-service</text>
+<text x="2362" y="148" text-anchor="end" font-size="12" fill="#666" font-style="italic">BD : resqnow_incident</text>
+<path d="M210,288 L210,380" fill="none" stroke="#222" stroke-width="1.4"/>
+<text x="217" y="303" text-anchor="start" font-weight="bold" font-size="12">1</text>
+<text x="217" y="369" text-anchor="start" font-weight="bold" font-size="12">0..*</text>
+<rect x="162.1" y="324.5" width="95.8" height="19" fill="#fff" fill-opacity="0.93"/>
+<text x="210" y="338.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#222">+accordée par</text>
+<path d="M430,240 L395,240 L395,430 L360,430" fill="none" stroke="#222" stroke-width="1.4"/>
+<text x="424" y="234" text-anchor="end" font-weight="bold" font-size="12">1</text>
+<text x="366" y="424" text-anchor="start" font-weight="bold" font-size="12">0..*</text>
+<rect x="363.6" y="325.5" width="62.8" height="19" fill="#fff" fill-opacity="0.93"/>
+<text x="395" y="339.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#222">+possède</text>
+<path d="M580,288 L580,380" fill="none" stroke="#222" stroke-width="1.4"/>
+<text x="587" y="303" text-anchor="start" font-weight="bold" font-size="12">1</text>
+<text x="587" y="369" text-anchor="start" font-weight="bold" font-size="12">0..*</text>
+<rect x="532.1" y="324.5" width="95.8" height="19" fill="#fff" fill-opacity="0.93"/>
+<text x="580" y="338.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#222">+attribué via</text>
+<path d="M580,480 L580,600" fill="none" stroke="#222" stroke-width="1.4"/>
+<text x="587" y="495" text-anchor="start" font-weight="bold" font-size="12">0..*</text>
+<text x="587" y="589" text-anchor="start" font-weight="bold" font-size="12">1</text>
+<rect x="545.3" y="530.5" width="69.4" height="19" fill="#fff" fill-opacity="0.93"/>
+<text x="580" y="544.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#222">+concerne</text>
+<path d="M430,700 L360,700" fill="none" stroke="#222" stroke-width="1.4"/>
+<text x="424" y="694" text-anchor="end" font-weight="bold" font-size="12">1</text>
+<text x="366" y="694" text-anchor="start" font-weight="bold" font-size="12">0..*</text>
+<rect x="370.2" y="730.5" width="49.599999999999994" height="19" fill="#fff" fill-opacity="0.93"/>
+<text x="395" y="744.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#222">+ouvre</text>
+<path d="M740,640 L785,640 L785,280 L840,280" fill="none" stroke="#555" stroke-width="1.4" stroke-dasharray="7 5"/>
+<text x="746" y="634" text-anchor="start" font-weight="bold" font-size="12">1</text>
+<text x="834" y="298" text-anchor="end" font-weight="bold" font-size="12">0..*</text>
+<rect x="733.8" y="453" width="102.39999999999999" height="34" fill="#fff" fill-opacity="0.93"/>
+<text x="785" y="467" text-anchor="middle" font-weight="bold" font-size="12" fill="#555">+intervient</text>
+<text x="785" y="482" text-anchor="middle" font-size="12" fill="#555">(responder_id)</text>
+<path d="M740,680 L810,680 L810,540 L840,540" fill="none" stroke="#555" stroke-width="1.4" stroke-dasharray="7 5"/>
+<text x="746" y="674" text-anchor="start" font-weight="bold" font-size="12">1</text>
+<text x="834" y="534" text-anchor="end" font-weight="bold" font-size="12">0..*</text>
+<rect x="806.8" y="593" width="102.39999999999999" height="34" fill="#fff" fill-opacity="0.93"/>
+<text x="858" y="607" text-anchor="middle" font-weight="bold" font-size="12" fill="#555">+refuse</text>
+<text x="858" y="622" text-anchor="middle" font-size="12" fill="#555">(responder_id)</text>
+<path d="M740,720 L1370,720" fill="none" stroke="#555" stroke-width="1.4" stroke-dasharray="7 5"/>
+<text x="746" y="714" text-anchor="start" font-weight="bold" font-size="12">1</text>
+<text x="1364" y="714" text-anchor="end" font-weight="bold" font-size="12">0..*</text>
+<rect x="1015.6" y="710.5" width="128.8" height="19" fill="#fff" fill-opacity="0.93"/>
+<text x="1080" y="724.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#555">+signale (user_id)</text>
+<path d="M740,900 L840,900" fill="none" stroke="#555" stroke-width="1.4" stroke-dasharray="7 5"/>
+<text x="746" y="894" text-anchor="start" font-weight="bold" font-size="12">1</text>
+<text x="834" y="894" text-anchor="end" font-weight="bold" font-size="12">0..*</text>
+<rect x="738.8" y="849" width="102.39999999999999" height="34" fill="#fff" fill-opacity="0.93"/>
+<text x="790" y="863" text-anchor="middle" font-weight="bold" font-size="12" fill="#555">+effectue</text>
+<text x="790" y="878" text-anchor="middle" font-size="12" fill="#555">(responder_id)</text>
+<path d="M600,934 L600,1100" fill="none" stroke="#555" stroke-width="1.4" stroke-dasharray="7 5"/>
+<text x="607" y="949" text-anchor="start" font-weight="bold" font-size="12">1</text>
+<text x="607" y="1089" text-anchor="start" font-weight="bold" font-size="12">0..1</text>
+<rect x="579.1" y="1000.5" width="161.79999999999998" height="19" fill="#fff" fill-opacity="0.93"/>
+<text x="660" y="1014.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#555">+est localisé (user_id)</text>
+<path d="M470,934 L470,1010 L150,1010 L150,1100" fill="none" stroke="#555" stroke-width="1.4" stroke-dasharray="7 5"/>
+<text x="477" y="949" text-anchor="start" font-weight="bold" font-size="12">1</text>
+<text x="157" y="1089" text-anchor="start" font-weight="bold" font-size="12">0..1</text>
+<rect x="234.3" y="1000.5" width="201.39999999999998" height="19" fill="#fff" fill-opacity="0.93"/>
+<text x="335" y="1014.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#555">+disponibilité (responder_id)</text>
+<path d="M1410,480 L1410,264 L1220,264" fill="none" stroke="#222" stroke-width="1.4"/>
+<text x="1403" y="469" text-anchor="end" font-weight="bold" font-size="12">1</text>
+<text x="1226" y="258" text-anchor="start" font-weight="bold" font-size="12">0..*</text>
+<rect x="1275.3" y="254.5" width="69.4" height="19" fill="#fff" fill-opacity="0.93"/>
+<text x="1310" y="268.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#222">+mobilise</text>
+<path d="M1370,520 L1220,520" fill="none" stroke="#222" stroke-width="1.4"/>
+<text x="1364" y="514" text-anchor="end" font-weight="bold" font-size="12">1</text>
+<text x="1226" y="514" text-anchor="start" font-weight="bold" font-size="12">0..*</text>
+<rect x="1253.7" y="510.5" width="82.6" height="19" fill="#fff" fill-opacity="0.93"/>
+<text x="1295" y="524.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#222">+est refusé</text>
+<path d="M1240,860 L1430,860 L1430,752" fill="none" stroke="#222" stroke-width="1.4"/>
+<text x="1246" y="854" text-anchor="start" font-weight="bold" font-size="12">0..*</text>
+<text x="1437" y="767" text-anchor="start" font-weight="bold" font-size="12">1</text>
+<rect x="1305.3" y="850.5" width="69.4" height="19" fill="#fff" fill-opacity="0.93"/>
+<text x="1340" y="864.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#222">+concerne</text>
+<path d="M1800,720 L1950,720" fill="none" stroke="#555" stroke-width="1.4" stroke-dasharray="7 5"/>
+<text x="1806" y="714" text-anchor="start" font-weight="bold" font-size="12">1</text>
+<text x="1944" y="714" text-anchor="end" font-weight="bold" font-size="12">0..*</text>
+<rect x="1823.8" y="663" width="102.39999999999999" height="34" fill="#fff" fill-opacity="0.93"/>
+<text x="1875" y="677" text-anchor="middle" font-weight="bold" font-size="12" fill="#555">+trace</text>
+<text x="1875" y="692" text-anchor="middle" font-size="12" fill="#555">(aggregate_id)</text>
+<path d="M1700,480 L1700,230 L1950,230" fill="none" stroke="#0b6e6e" stroke-width="2"/>
+<text x="1693" y="469" text-anchor="end" font-weight="bold" font-size="12">0..*</text>
+<text x="1944" y="224" text-anchor="end" font-weight="bold" font-size="12">0..*</text>
+<rect x="1749.1" y="205.5" width="161.79999999999998" height="49" fill="#fff" fill-opacity="0.93"/>
+<text x="1830" y="219.5" text-anchor="middle" font-size="12" fill="#0b6e6e">«SpatialRelationship»</text>
+<text x="1830" y="234.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#0b6e6e">+within</text>
+<text x="1830" y="249.5" text-anchor="middle" font-size="12" fill="#0b6e6e">ST_Within / ST_Contains</text>
+<path d="M1765,480 L1765,330 L1950,330" fill="none" stroke="#0b6e6e" stroke-width="2"/>
+<text x="1758" y="469" text-anchor="end" font-weight="bold" font-size="12">0..*</text>
+<text x="1944" y="324" text-anchor="end" font-weight="bold" font-size="12">0..*</text>
+<rect x="1618.1" y="385.5" width="293.8" height="49" fill="#fff" fill-opacity="0.93"/>
+<text x="1765" y="399.5" text-anchor="middle" font-size="12" fill="#0b6e6e">«SpatialRelationship»</text>
+<text x="1765" y="414.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#0b6e6e">+intersecte</text>
+<text x="1765" y="429.5" text-anchor="middle" font-size="12" fill="#0b6e6e">ST_Intersects(geom, ST_Buffer(location, r))</text>
+<path d="M740,1220 L1530,1220 L1530,752" fill="none" stroke="#0b6e6e" stroke-width="2"/>
+<text x="746" y="1214" text-anchor="start" font-weight="bold" font-size="12">0..*</text>
+<text x="1537" y="767" text-anchor="start" font-weight="bold" font-size="12">0..*</text>
+<rect x="1019.9" y="1195.5" width="320.2" height="49" fill="#fff" fill-opacity="0.93"/>
+<text x="1180" y="1209.5" text-anchor="middle" font-size="12" fill="#0b6e6e">«SpatialRelationship»</text>
+<text x="1180" y="1224.5" text-anchor="middle" font-weight="bold" font-size="12" fill="#0b6e6e">+à_proximité (métrique)</text>
+<text x="1180" y="1239.5" text-anchor="middle" font-size="12" fill="#0b6e6e">ST_DWithin(location, incident, r) + ST_Distance</text>
+<rect x="60" y="170" width="300" height="118" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="210" y="193" text-anchor="middle" font-weight="bold" font-size="15">Permission</text>
+<text x="360" y="165" text-anchor="end" font-size="11" fill="#777" font-style="italic">table : permissions</text>
+<line x1="60" y1="206" x2="360" y2="206" stroke="#222" stroke-width="1.2"/>
+<text x="66" y="226">+id: UUID {PK}</text>
+<text x="66" y="244">+name: String(100) {unique}</text>
+<text x="66" y="262">+description: Text</text>
+<line x1="60" y1="272" x2="360" y2="272" stroke="#222" stroke-width="1.2"/>
+<rect x="430" y="170" width="300" height="118" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="580" y="193" text-anchor="middle" font-weight="bold" font-size="15">Role</text>
+<text x="730" y="165" text-anchor="end" font-size="11" fill="#777" font-style="italic">table : roles</text>
+<line x1="430" y1="206" x2="730" y2="206" stroke="#222" stroke-width="1.2"/>
+<text x="436" y="226">+id: UUID {PK}</text>
+<text x="436" y="244">+name: String(100) {unique}</text>
+<text x="436" y="262">+description: Text</text>
+<line x1="430" y1="272" x2="730" y2="272" stroke="#222" stroke-width="1.2"/>
+<rect x="60" y="380" width="300" height="100" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="210" y="403" text-anchor="middle" font-weight="bold" font-size="15">RolePermission</text>
+<text x="360" y="375" text-anchor="end" font-size="11" fill="#777" font-style="italic">table : role_permissions</text>
+<line x1="60" y1="416" x2="360" y2="416" stroke="#222" stroke-width="1.2"/>
+<text x="66" y="436">+role_id: UUID {PK, FK}</text>
+<text x="66" y="454">+permission_id: UUID {PK, FK}</text>
+<line x1="60" y1="464" x2="360" y2="464" stroke="#222" stroke-width="1.2"/>
+<rect x="430" y="380" width="300" height="100" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="580" y="403" text-anchor="middle" font-weight="bold" font-size="15">UserRole</text>
+<text x="730" y="375" text-anchor="end" font-size="11" fill="#777" font-style="italic">table : user_roles</text>
+<line x1="430" y1="416" x2="730" y2="416" stroke="#222" stroke-width="1.2"/>
+<text x="436" y="436">+user_id: UUID {PK, FK}</text>
+<text x="436" y="454">+role_id: UUID {PK, FK}</text>
+<line x1="430" y1="464" x2="730" y2="464" stroke="#222" stroke-width="1.2"/>
+<rect x="430" y="600" width="310" height="334" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="585" y="623" text-anchor="middle" font-weight="bold" font-size="15">User</text>
+<text x="740" y="595" text-anchor="end" font-size="11" fill="#777" font-style="italic">table : users</text>
+<line x1="430" y1="636" x2="740" y2="636" stroke="#222" stroke-width="1.2"/>
+<text x="436" y="656">+id: UUID {PK}</text>
+<text x="436" y="674">+full_name: String(150)</text>
+<text x="436" y="692">+email: String(255)</text>
+<text x="436" y="710">+phone_number: String(30)</text>
+<text x="436" y="728">+account_status: AccountStatus</text>
+<text x="436" y="746">+password_hash: String(255)</text>
+<text x="436" y="764">+suspended_until: Instant</text>
+<text x="436" y="782">+suspension_reason: String(255)</text>
+<text x="436" y="800">+banned_at: Instant</text>
+<text x="436" y="818">+ban_reason: String(255)</text>
+<text x="436" y="836">+auth_provider: AuthProvider</text>
+<text x="436" y="854">+email_verified: Boolean</text>
+<text x="436" y="872">+provider_user_id: String(255)</text>
+<text x="436" y="890">+created_at: Instant</text>
+<text x="436" y="908">+updated_at: Instant</text>
+<line x1="430" y1="918" x2="740" y2="918" stroke="#222" stroke-width="1.2"/>
+<rect x="60" y="600" width="300" height="298" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="210" y="623" text-anchor="middle" font-weight="bold" font-size="15">Session</text>
+<text x="360" y="595" text-anchor="end" font-size="11" fill="#777" font-style="italic">table : sessions</text>
+<line x1="60" y1="636" x2="360" y2="636" stroke="#222" stroke-width="1.2"/>
+<text x="66" y="656">+id: UUID {PK}</text>
+<text x="66" y="674">+user_id: UUID {FK}</text>
+<text x="66" y="692">+device_id: String(100)</text>
+<text x="66" y="710">+device_name: String(150)</text>
+<text x="66" y="728">+platform: String(30)</text>
+<text x="66" y="746">+refresh_token_hash: String</text>
+<text x="66" y="764">+refresh_token_expires_at: Instant</text>
+<text x="66" y="782">+last_used_at: Instant</text>
+<text x="66" y="800">+revoked_at: Instant</text>
+<text x="66" y="818">+revocation_reason: String</text>
+<text x="66" y="836">+ip_address: String(45)</text>
+<text x="66" y="854">+created_at: Instant</text>
+<text x="66" y="872">+updated_at: Instant</text>
+<line x1="60" y1="882" x2="360" y2="882" stroke="#222" stroke-width="1.2"/>
+<rect x="50" y="1100" width="310" height="118" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="205" y="1123" text-anchor="middle" font-weight="bold" font-size="15">ResponderAvailability</text>
+<text x="360" y="1095" text-anchor="end" font-size="11" fill="#777" font-style="italic">table : responder_availability</text>
+<line x1="50" y1="1136" x2="360" y2="1136" stroke="#222" stroke-width="1.2"/>
+<text x="56" y="1156">+responder_id: UUID {PK}</text>
+<text x="56" y="1174">+is_available: Boolean</text>
+<text x="56" y="1192">+updated_at: Instant</text>
+<line x1="50" y1="1202" x2="360" y2="1202" stroke="#222" stroke-width="1.2"/>
+<rect x="380" y="1100" width="360" height="200" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="560" y="1117" text-anchor="middle" font-size="12">«FeatureType»</text>
+<text x="560" y="1137" text-anchor="middle" font-weight="bold" font-size="15">UserLocation</text>
+<text x="740" y="1095" text-anchor="end" font-size="11" fill="#777" font-style="italic">table : user_locations</text>
+<line x1="380" y1="1150" x2="740" y2="1150" stroke="#222" stroke-width="1.2"/>
+<text x="386" y="1170">+user_id: UUID {PK}</text>
+<text x="386" y="1188"><tspan fill="#0b6e6e">«GeometryProperty»</tspan><tspan font-weight="bold">-location: Point {GEOGRAPHY, 4326}</tspan></text>
+<text x="386" y="1206">+accuracy: Double {≥ 0}</text>
+<text x="386" y="1224">+updated_at: Instant</text>
+<text x="386" y="1242">+version: Long</text>
+<text x="386" y="1260">/tile: String {ST_GeoHash(location, 6)}</text>
+<line x1="380" y1="1270" x2="740" y2="1270" stroke="#222" stroke-width="1.2"/>
+<text x="386" y="1290">+secouristesProches(p: Point, r: Double) <tspan fill="#0b6e6e" font-size="11">«ST_DWithin»</tspan></text>
+<rect x="840" y="170" width="380" height="190" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="1030" y="193" text-anchor="middle" font-weight="bold" font-size="15">IncidentResponder</text>
+<text x="1220" y="165" text-anchor="end" font-size="11" fill="#777" font-style="italic">table : incident_responders</text>
+<line x1="840" y1="206" x2="1220" y2="206" stroke="#222" stroke-width="1.2"/>
+<text x="846" y="226">+id: UUID {PK}</text>
+<text x="846" y="244">+incident_id: UUID {FK}</text>
+<text x="846" y="262">+responder_id: UUID</text>
+<text x="846" y="280">+status: ResponderStatus</text>
+<text x="846" y="298">+accepted_at: Instant</text>
+<text x="846" y="316">+arrived_at: Instant</text>
+<text x="846" y="334">+version: Long</text>
+<line x1="840" y1="344" x2="1220" y2="344" stroke="#222" stroke-width="1.2"/>
+<rect x="840" y="440" width="380" height="136" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="1030" y="463" text-anchor="middle" font-weight="bold" font-size="15">IncidentDecline</text>
+<text x="1220" y="435" text-anchor="end" font-size="11" fill="#777" font-style="italic">table : incident_declines</text>
+<line x1="840" y1="476" x2="1220" y2="476" stroke="#222" stroke-width="1.2"/>
+<text x="846" y="496">+id: UUID {PK}</text>
+<text x="846" y="514">+incident_id: UUID {FK}</text>
+<text x="846" y="532">+responder_id: UUID</text>
+<text x="846" y="550">+declined_at: Instant</text>
+<line x1="840" y1="560" x2="1220" y2="560" stroke="#222" stroke-width="1.2"/>
+<rect x="840" y="820" width="400" height="236" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="1040" y="837" text-anchor="middle" font-size="12">«FeatureType»</text>
+<text x="1040" y="857" text-anchor="middle" font-weight="bold" font-size="15">ResponderMission</text>
+<text x="1240" y="815" text-anchor="end" font-size="11" fill="#777" font-style="italic">table : responder_missions</text>
+<line x1="840" y1="870" x2="1240" y2="870" stroke="#222" stroke-width="1.2"/>
+<text x="846" y="890">+id: UUID {PK}</text>
+<text x="846" y="908">+responder_id: UUID</text>
+<text x="846" y="926">+incident_id: UUID {FK}</text>
+<text x="846" y="944">+started_at: Instant</text>
+<text x="846" y="962">+completed_at: Instant</text>
+<text x="846" y="980"><tspan fill="#0b6e6e">«GeometryProperty»</tspan><tspan font-weight="bold">-route_raw: LineString {4326}</tspan></text>
+<text x="846" y="998"><tspan fill="#0b6e6e">«GeometryProperty»</tspan><tspan font-weight="bold">-route_simplified: LineString {4326}</tspan></text>
+<line x1="840" y1="1008" x2="1240" y2="1008" stroke="#222" stroke-width="1.2"/>
+<text x="846" y="1028">+longueur(): Double <tspan fill="#0b6e6e" font-size="11">«ST_Length»</tspan></text>
+<text x="846" y="1046">+simplifier(tol: Double): LineString <tspan fill="#0b6e6e" font-size="11">«ST_Simplify»</tspan></text>
+<rect x="1370" y="480" width="430" height="272" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="1585" y="497" text-anchor="middle" font-size="12">«FeatureType»</text>
+<text x="1585" y="517" text-anchor="middle" font-weight="bold" font-size="15">Incident</text>
+<text x="1376" y="494" text-anchor="start" font-size="11" fill="#777" font-style="italic">table : incidents</text>
+<line x1="1370" y1="530" x2="1800" y2="530" stroke="#222" stroke-width="1.2"/>
+<text x="1376" y="550">+id: UUID {PK}</text>
+<text x="1376" y="568">+user_id: UUID</text>
+<text x="1376" y="586">+description: Text</text>
+<text x="1376" y="604">+latitude: Double {-90..90}</text>
+<text x="1376" y="622">+longitude: Double {-180..180}</text>
+<text x="1376" y="640"><tspan fill="#0b6e6e">«GeometryProperty»</tspan><tspan font-weight="bold">-location: Point {GEOMETRY, 4326}</tspan></text>
+<text x="1376" y="658">+status: IncidentStatus</text>
+<text x="1376" y="676">+created_at: Instant</text>
+<text x="1376" y="694">+resolved_at: Instant</text>
+<line x1="1370" y1="704" x2="1800" y2="704" stroke="#222" stroke-width="1.2"/>
+<text x="1376" y="724">+perimetreSecurite(r: Double): Polygon <tspan fill="#0b6e6e" font-size="11">«ST_Buffer»</tspan></text>
+<text x="1376" y="742">+incidentsProches(p: Point, r: Double) <tspan fill="#0b6e6e" font-size="11">«ST_DWithin»</tspan></text>
+<rect x="1950" y="170" width="390" height="218" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="2145" y="187" text-anchor="middle" font-size="12">«FeatureType»</text>
+<text x="2145" y="207" text-anchor="middle" font-weight="bold" font-size="15">RescueZone</text>
+<text x="2340" y="165" text-anchor="end" font-size="11" fill="#777" font-style="italic">table : rescue_zones</text>
+<line x1="1950" y1="220" x2="2340" y2="220" stroke="#222" stroke-width="1.2"/>
+<text x="1956" y="240">+id: UUID {PK}</text>
+<text x="1956" y="258">+name: String(100)</text>
+<text x="1956" y="276">+risk_level: RiskLevel</text>
+<text x="1956" y="294">+description: Text</text>
+<text x="1956" y="312">+created_at: Instant</text>
+<text x="1956" y="330"><tspan fill="#0b6e6e">«GeometryProperty»</tspan><tspan font-weight="bold">-geom: Polygon {4326}</tspan></text>
+<line x1="1950" y1="340" x2="2340" y2="340" stroke="#222" stroke-width="1.2"/>
+<text x="1956" y="360">+contient(p: Point): Boolean <tspan fill="#0b6e6e" font-size="11">«ST_Contains»</tspan></text>
+<text x="1956" y="378">+intersecte(g: Polygon): Boolean <tspan fill="#0b6e6e" font-size="11">«ST_Intersects»</tspan></text>
+<rect x="1950" y="700" width="390" height="208" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="2145" y="723" text-anchor="middle" font-weight="bold" font-size="15">OutboxEvent</text>
+<text x="2340" y="695" text-anchor="end" font-size="11" fill="#777" font-style="italic">table : outbox_events</text>
+<line x1="1950" y1="736" x2="2340" y2="736" stroke="#222" stroke-width="1.2"/>
+<text x="1956" y="756">+id: UUID {PK}</text>
+<text x="1956" y="774">+aggregate_type: String(50)</text>
+<text x="1956" y="792">+aggregate_id: UUID</text>
+<text x="1956" y="810">+event_type: String(50)</text>
+<text x="1956" y="828">+payload: Text</text>
+<text x="1956" y="846">+created_at: Instant</text>
+<text x="1956" y="864">+published: Boolean</text>
+<text x="1956" y="882">+published_at: Instant</text>
+<line x1="1950" y1="892" x2="2340" y2="892" stroke="#222" stroke-width="1.2"/>
+<rect x="800" y="1320" width="1570" height="350" fill="#fff" stroke="#222" stroke-width="1.2"/>
+<text x="814" y="1346" font-weight="bold" font-size="16">Légende</text>
+<text x="814" y="1376"><tspan font-weight="bold">«FeatureType»</tspan> : la classe est une entité géographique (Feature) qui possède une géométrie et une position dans l&#39;espace.</text>
+<text x="814" y="1398"><tspan font-weight="bold" fill="#0b6e6e">«GeometryProperty»</tspan> : attribut de géométrie de l&#39;objet (Point, LineString, Polygon — types OGC / ISO 19107, SRID 4326, index GiST).</text>
+<text x="814" y="1420"><tspan font-weight="bold">Classe sans stéréotype</tspan> : table non spatiale (aucune colonne géométrique).</text>
+<text x="814" y="1442"><tspan font-weight="bold">/attribut</tspan> : attribut dérivé — /tile est une colonne générée (géohash niveau 6) utilisée pour le tuilage spatial.</text>
+<text x="814" y="1464"><tspan font-weight="bold">{PK}</tspan> clé primaire · <tspan font-weight="bold">{FK}</tspan> clé étrangère physique · <tspan font-weight="bold">«ST_…»</tspan> fonction PostGIS qui implémente l&#39;opération.</text>
+<line x1="814" y1="1496" x2="894" y2="1496" stroke="#0b6e6e" stroke-width="2"/>
+<text x="906" y="1500"><tspan font-weight="bold" fill="#0b6e6e">«SpatialRelationship»</tspan> : relation spatiale (topologique DE-9IM : within, intersecte · ou métrique : à_proximité) calculée sur les géométries, sans clé étrangère.</text>
+<line x1="814" y1="1522" x2="894" y2="1522" stroke="#222" stroke-width="1.4"/>
+<text x="906" y="1526"><tspan font-weight="bold">Association sémantique</tspan> (non spatiale) matérialisée par une clé étrangère physique dans la même base.</text>
+<line x1="814" y1="1548" x2="894" y2="1548" stroke="#555" stroke-width="1.4" stroke-dasharray="7 5"/>
+<text x="906" y="1552"><tspan font-weight="bold">Référence logique</tspan> (non spatiale) par UUID : inter-services (une base par service) ou sans FK (outbox) — cohérence assurée par l'application / Kafka.</text>
+<text x="814" y="1586" font-size="12" fill="#333">Énumérations : IncidentStatus {SEARCHING, IN_PROGRESS, RESOLVED, CANCELLED} · ResponderStatus {ACCEPTED, EN_ROUTE, ARRIVED, WITHDRAWN} · RiskLevel {LOW, MEDIUM, HIGH, CRITICAL} · AuthProvider, AccountStatus</text>
+</svg></body></html>
