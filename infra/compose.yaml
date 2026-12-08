@@ -14,11 +14,38 @@ services:
       - postgres_resqnow_data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-resqnow_db}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-resqnow_db}"]
       interval: 5s
       timeout: 5s
-      retries: 5
-      start_period: 10s
+      retries: 10
+      start_period: 15s
+    networks:
+      - app-network
+    restart: unless-stopped
+
+  kafka:
+    image: apache/kafka:3.7.0
+    container_name: resqnow-kafka
+    ports:
+      - "${KAFKA_PORT:-9092}:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
     networks:
       - app-network
     restart: unless-stopped
@@ -52,10 +79,16 @@ services:
       - /bin/sh
       - -ec
       - |
-        for database in resqnow_auth resqnow_incident resqnow_geolocation; do
+        until pg_isready -h postgres-resqnow -U "$$POSTGRES_USER" -d postgres; do
+          sleep 1
+        done
+        for database in resqnow_auth resqnow_incident resqnow_geolocation resqnow_notification; do
           if ! psql -h postgres-resqnow -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$$database'" | grep -q 1; then
             psql -h postgres-resqnow -U "$$POSTGRES_USER" -d postgres -c "CREATE DATABASE \"$$database\""
           fi
+        done
+        for database in resqnow_incident resqnow_geolocation; do
+          psql -h postgres-resqnow -U "$$POSTGRES_USER" -d "$$database" -c "CREATE EXTENSION IF NOT EXISTS postgis"
         done
     depends_on:
       postgres-resqnow:
@@ -75,10 +108,13 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      JWT_SECRET: ${JWT_SECRET:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+      JWT_PRIVATE_KEY_PATH: ${JWT_PRIVATE_KEY_PATH:-classpath:keys/resqnow-rsa-private.pem}
+      JWT_PUBLIC_KEY_PATH: ${JWT_PUBLIC_KEY_PATH:-classpath:keys/resqnow-rsa-public.pem}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
       FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
+      DEFAULT_ADMIN_EMAIL: ${DEFAULT_ADMIN_EMAIL:-admin@gmail.com}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-${DEFAULT_ADMIN_PASWORD:-12345678}}
     ports:
       - "${AUTH_PORT:-8081}:8081"
     depends_on:
@@ -107,8 +143,10 @@ services:
       DB_URL: jdbc:postgresql://postgres-resqnow:5432/resqnow_incident
       DB_USERNAME: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      JWT_SECRET: ${JWT_SECRET:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+      JWT_PUBLIC_KEY_PATH: ${JWT_PUBLIC_KEY_PATH:-classpath:keys/resqnow-rsa-public.pem}
       JWT_ISSUER: resqnow-auth
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC_NOTIFICATION_EVENTS: ${KAFKA_TOPIC_NOTIFICATION_EVENTS:-notifications.events}
     ports:
       - "${INCIDENT_PORT:-8082}:8082"
     depends_on:
@@ -116,6 +154,8 @@ services:
         condition: service_healthy
       postgres-databases:
         condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8082/actuator/health || exit 1"]
       interval: 10s
@@ -135,8 +175,10 @@ services:
       DB_URL: jdbc:postgresql://postgres-resqnow:5432/resqnow_geolocation
       DB_USERNAME: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      JWT_SECRET: ${JWT_SECRET:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+      JWT_PUBLIC_KEY_PATH: ${JWT_PUBLIC_KEY_PATH:-classpath:keys/resqnow-rsa-public.pem}
       JWT_ISSUER: resqnow-auth
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC_NOTIFICATION_EVENTS: ${KAFKA_TOPIC_NOTIFICATION_EVENTS:-notifications.events}
     ports:
       - "${GEOLOCATION_PORT:-8083}:8083"
     depends_on:
@@ -144,12 +186,66 @@ services:
         condition: service_healthy
       postgres-databases:
         condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8083/actuator/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 12
       start_period: 30s
+    networks:
+      - app-network
+
+  notification-service:
+    build:
+      context: ../services/notification-service
+      dockerfile: Dockerfile
+    container_name: notification-service
+    restart: unless-stopped
+    environment:
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8084
+      SERVER_ENV: ${NOTIFICATION_ENV:-development}
+      ENABLE_TEST_ROUTES: ${NOTIFICATION_ENABLE_TEST_ROUTES:-false}
+      DB_HOST: postgres-resqnow
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DB_NAME: resqnow_notification
+      DB_SSL_MODE: disable
+      KAFKA_BROKERS: kafka:9092
+      SERVICE_NAME: notification-service
+      KAFKA_TOPIC_EVENTS: ${KAFKA_TOPIC_NOTIFICATION_EVENTS:-notifications.events}
+      KAFKA_TOPIC_RETRY: ${KAFKA_TOPIC_NOTIFICATION_RETRY:-notifications.retry}
+      KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_NOTIFICATION_DLQ:-notifications.dlq}
+      KAFKA_CONSUMER_GROUP: notification-service-group
+      WORKER_COUNT: ${NOTIFICATION_WORKER_COUNT:-4}
+      QUEUE_SIZE: ${NOTIFICATION_QUEUE_SIZE:-1000}
+      JWT_PUBLIC_KEY_PATH: /app/configs/keys/resqnow-rsa-public.pem
+      JWT_ISSUER: resqnow-auth
+      FCM_CREDENTIALS_PATH: /app/configs/firebase.json
+      INTERNAL_API_KEY: ${NOTIFICATION_INTERNAL_API_KEY:?NOTIFICATION_INTERNAL_API_KEY must be set}
+      RETRY_MAX_ATTEMPTS: 3
+      RETRY_INITIAL_DELAY: 1s
+      RETRY_MAX_DELAY: 30s
+      RETRY_JITTER_RATIO: 0.2
+      LOG_LEVEL: ${NOTIFICATION_LOG_LEVEL:-info}
+    ports:
+      - "127.0.0.1:${NOTIFICATION_PORT:-8084}:8084"
+    depends_on:
+      postgres-resqnow:
+        condition: service_healthy
+      postgres-databases:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8084/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
     networks:
       - app-network
 
@@ -166,23 +262,32 @@ services:
       KONG_ADMIN_ERROR_LOG: /dev/stderr
       KONG_ADMIN_LISTEN: 0.0.0.0:8001
     ports:
-      - "${KONG_PROXY_PORT:-8000}:8000"
-      - "${KONG_ADMIN_PORT:-8001}:8001"
+      - "${KONG_PROXY_PORT:-8080}:8000"
+      - "127.0.0.1:${KONG_ADMIN_PORT:-8001}:8001"
     volumes:
       - ./kong/kong.yml:/kong/kong.yml:ro
     depends_on:
       auth-service:
         condition: service_healthy
-      incident-service:
-        condition: service_healthy
-      geolocation-service:
-        condition: service_healthy
+    networks:
+      - app-network
+
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
     networks:
       - app-network
 
 volumes:
   postgres_resqnow_data:
   redis_data:
+  prometheus_data:
 
 networks:
   app-network:

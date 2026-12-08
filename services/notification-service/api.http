@@ -1,0 +1,56 @@
+@baseUrl = http://localhost:8080
+@directUrl = http://localhost:8084
+@userId = 129cce62-ba21-463f-be42-ef08e18e3c86
+@deviceId = test-device-api-http
+@pushToken = test-push-token
+
+### Health check (via Kong)
+GET {{baseUrl}}/api/v1/notifications/health
+
+### Health check (direct)
+GET {{directUrl}}/actuator/health
+
+### Register a test device (direct/dev)
+POST {{directUrl}}/api/v1/notifications/test/devices
+Content-Type: application/json
+
+{
+	"user_id": "{{userId}}",
+	"device_id": "{{deviceId}}",
+	"platform": "android",
+	"push_token": "{{pushToken}}",
+	"app_version": "1.0.0",
+	"device_name": "ResQNow Test Device"
+}
+
+### Send a direct test push
+POST {{directUrl}}/api/v1/notifications/test/push
+Content-Type: application/json
+
+{
+	"user_id": "{{userId}}",
+	"platform": "android",
+	"title": "Alerte ResQNow",
+	"body": "Message envoyé depuis api.http",
+	"data": {
+		"source": "api-http-test"
+	},
+	"sound": "default"
+}
+
+### Inject a test event
+POST {{directUrl}}/api/v1/notifications/test/events
+Content-Type: application/json
+
+{
+	"event_type": "incident.created",
+	"producer": "api-http-test",
+	"target": {
+		"type": "USER",
+		"user_ids": ["{{userId}}"]
+	},
+	"data": {
+		"incident_id": "inc-001",
+		"locale": "fr"
+	}
+}

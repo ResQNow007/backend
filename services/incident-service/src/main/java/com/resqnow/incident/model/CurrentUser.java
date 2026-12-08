@@ -16,4 +16,15 @@ public record CurrentUser(UUID id, boolean administrator) {
 
         return new CurrentUser(userId, administrator);
     }
+
+    public static boolean isResponderOrAdmin(Authentication authentication) {
+        if (authentication == null) {
+            return false;
+        }
+        return authentication.getAuthorities().stream()
+            .anyMatch(authority ->
+                "ROLE_ADMIN".equals(authority.getAuthority())
+                    || "ROLE_RESPONDER".equals(authority.getAuthority())
+            );
+    }
 }

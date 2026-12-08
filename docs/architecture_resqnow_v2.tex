@@ -1,0 +1,150 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{geometry}
+\usepackage{tikz}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc}
+
+\geometry{margin=1.8cm}
+
+\definecolor{kongcolor}{HTML}{1E3A8A}
+\definecolor{authcolor}{HTML}{0F766E}
+\definecolor{incidentcolor}{HTML}{B45309}
+\definecolor{geocolor}{HTML}{4338CA}
+\definecolor{kafkacolor}{HTML}{991B1B}
+\definecolor{dbcolor}{HTML}{334155}
+\definecolor{obscolor}{HTML}{7E22CE}
+
+\title{\textbf{ResQNow — Architecture Backend Raffinée (v2)}\\
+\large Résolution des 9 compromis d'architecture}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Synthèse des améliorations implémentées}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{p{3.5cm} p{5cm} p{6cm}}
+\toprule
+\textbf{Domaine} & \textbf{Compromis initial} & \textbf{Solution implémentée} \\
+\midrule
+1. Sécurité des jetons & Secret HMAC partagé & Signature asymétrique \textbf{RSA-256} (clé privée dans \texttt{auth-service}, clé publique + endpoint \texttt{/.well-known/jwks.json}) \\
+2. Cohérence Incident & Dual write (PostGIS puis Kafka) & \textbf{Transactional Outbox} (\texttt{outbox\_events} + \texttt{OutboxRelay} planifié) \\
+3. Livraison messages & Pas de gestion d'erreurs batch & \textbf{Dead Letter Topic} (\texttt{gps-locations.DLT}) + \texttt{DefaultErrorHandler} (3 essais) \\
+4. Disponibilité bus & Broker KRaft unique & Config production 3 brokers (\texttt{RF=3}, \texttt{min.insync.replicas=2}) documentée \\
+5. Isolation données & 3 bases sur 1 instance & Architecture multi-instances + PgBouncer + PITR documentée \\
+6. Index spatiaux & Cast \texttt{::geography} non indexé & Index fonctionnel GiST sur \texttt{(location::geography)} \\
+7. Entretien stockage & \texttt{CLUSTER} ponctuel & Stratégie \texttt{pg\_cron}, \texttt{fillfactor=90}, partitionnement documentée \\
+8. Protection API & Kong CORS + routage seul & \textbf{Rate Limiting}, \textbf{Request Size Limiting}, \textbf{File Log} \\
+9. Observabilité & Pas de métriques ni traçage & \textbf{Prometheus} (\texttt{/actuator/prometheus}) + \texttt{X-Correlation-Id} (MDC) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Schéma de la nouvelle architecture}
+
+\begin{center}
+\begin{tikzpicture}[
+    node distance=1.1cm and 1.2cm,
+    box/.style={draw, rounded corners=4pt, minimum width=3.1cm, minimum height=0.95cm, align=center, font=\footnotesize\bfseries, fill=white, line width=0.9pt},
+    subbox/.style={draw, rounded corners=3pt, minimum width=2.7cm, minimum height=0.65cm, align=center, font=\scriptsize, fill=white, line width=0.7pt},
+    db/.style={cylinder, shape border rotate=90, draw, minimum height=1.0cm, minimum width=2.2cm, align=center, font=\scriptsize, fill=slate!5, aspect=0.25},
+    arr/.style={-{Stealth[length=2.2mm]}, thick},
+    darr/.style={-{Stealth[length=2.2mm]}, thick, dashed}
+]
+
+% Client
+\node[box, draw=black] (client) {Clients Mobiles / Web\\{\scriptsize JWT Bearer (RS256)}};
+
+% Kong Gateway
+\node[box, draw=kongcolor, fill=kongcolor!8, below=0.9cm of client, minimum width=12.5cm, minimum height=1.2cm] (kong) {
+    \textbf{Kong API Gateway (Port 8000)}\\
+    {\scriptsize CORS $\bullet$ Rate Limiting (10/s global, 50/s GPS) $\bullet$ Size Limit (2 MB) $\bullet$ \texttt{X-Correlation-Id} $\bullet$ Access Log}
+};
+
+% Microservices row
+\node[box, draw=authcolor, fill=authcolor!8, below left=1.4cm and 1.6cm of kong.south] (auth) {
+    \textbf{auth-service :8081}\\
+    {\scriptsize Clé privée RSA-2048}\\
+    {\scriptsize \texttt{/.well-known/jwks.json}}
+};
+
+\node[box, draw=incidentcolor, fill=incidentcolor!8, below=1.4cm of kong.south] (incident) {
+    \textbf{incident-service :8082}\\
+    {\scriptsize Vérif. clé publique RSA}\\
+    {\scriptsize \texttt{CorrelationIdFilter} (MDC)}
+};
+
+\node[box, draw=geocolor, fill=geocolor!8, below right=1.4cm and 1.6cm of kong.south] (geo) {
+    \textbf{geolocation-service :8083}\\
+    {\scriptsize Vérif. clé publique RSA}\\
+    {\scriptsize \texttt{CorrelationIdFilter} (MDC)}
+};
+
+% Outbox Relay & Kafka Consumer
+\node[subbox, draw=incidentcolor, below=0.7cm of incident] (relay) {
+    \textbf{OutboxRelay} (@Scheduled)\\
+    {\scriptsize Poll \texttt{outbox\_events} (batch 50)}
+};
+
+\node[subbox, draw=geocolor, below=0.7cm of geo] (consumer) {
+    \textbf{GpsLocationConsumer}\\
+    {\scriptsize Batch + \texttt{DefaultErrorHandler} (3x)}
+};
+
+% Kafka Bus
+\node[box, draw=kafkacolor, fill=kafkacolor!8, below=2.3cm of incident, minimum width=9.2cm, minimum height=1.15cm, xshift=2.1cm] (kafka) {
+    \textbf{Apache Kafka (KRaft) :9092}\\
+    {\scriptsize \texttt{incident-events} (3 part.) $\bullet$ \texttt{gps-locations} (3 part.) $\bullet$ \texttt{gps-locations.DLT}}
+};
+
+% Redis + Databases
+\node[subbox, draw=authcolor, below=0.7cm of auth] (redis) {\textbf{Redis :6379}\\{\scriptsize Sessions / OTP}};
+
+\node[box, draw=dbcolor, fill=dbcolor!6, below=1.1cm of redis] (dbauth) {\textbf{PostgreSQL}\\{\scriptsize \texttt{resqnow\_auth}}};
+\node[box, draw=dbcolor, fill=dbcolor!6, below=2.1cm of relay, xshift=-1.6cm] (dbinc) {\textbf{PostgreSQL + PostGIS}\\{\scriptsize \texttt{resqnow\_incident}}\\
+{\scriptsize GiST \texttt{(location::geography)}}\\{\scriptsize Table \texttt{outbox\_events}}};
+\node[box, draw=dbcolor, fill=dbcolor!6, below=2.1cm of consumer, xshift=1.6cm] (dbgeo) {\textbf{PostgreSQL + PostGIS}\\{\scriptsize \texttt{resqnow\_geolocation}}\\
+{\scriptsize GeoHash + GiST}};
+
+% Prometheus
+\node[box, draw=obscolor, fill=obscolor!8, right=1.1cm of geo, yshift=-0.8cm, minimum width=2.8cm] (prom) {
+    \textbf{Prometheus :9090}\\
+    {\scriptsize Scrape 15s}\\
+    {\scriptsize \texttt{/actuator/prometheus}}
+};
+
+% Arrows
+\draw[arr] (client) -- node[right, font=\scriptsize] {HTTPS / REST} (kong);
+\draw[arr] (kong.south -| auth.north) -- (auth.north);
+\draw[arr] (kong.south) -- (incident.north);
+\draw[arr] (kong.south -| geo.north) -- (geo.north);
+
+\draw[darr, authcolor] (auth.east) -- node[above, font=\scriptsize] {Clé publique / JWKS} (incident.west);
+\draw[arr, authcolor] (auth) -- (redis);
+\draw[arr, authcolor] (redis) -- (dbauth);
+
+\draw[arr, incidentcolor] (incident) -- node[right, font=\scriptsize] {1 tx} (dbinc);
+\draw[arr, incidentcolor] (dbinc) |- (relay);
+\draw[arr, kafkacolor] (relay) -- node[left, font=\scriptsize] {Publish} (kafka.north -| relay);
+
+\draw[arr, geocolor] (geo.south) -- (consumer.north);
+\draw[arr, kafkacolor] (geo.east) |- node[right, font=\scriptsize, pos=0.25] {\texttt{POST /stream}} (kafka.east);
+\draw[arr, kafkacolor] (kafka.north -| consumer) -- node[right, font=\scriptsize] {Batch} (consumer.south);
+\draw[arr, geocolor] (consumer) -- (dbgeo);
+
+\draw[darr, obscolor] (prom.west) -- (geo.east);
+\draw[darr, obscolor] (prom.north) |- (incident.north east);
+\draw[darr, obscolor] (prom.north) |- (auth.north east);
+
+\end{tikzpicture}
+\end{center}
+
+\end{document}

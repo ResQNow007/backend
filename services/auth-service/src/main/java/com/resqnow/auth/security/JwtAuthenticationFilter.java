@@ -77,12 +77,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             Jws<Claims> claims = jwtService.validateToken(token);
 
-            Set<String> roles = claims.getPayload().get(ROLES_CLAIM, Set.class);
+            Object rawRoles = claims.getPayload().get(ROLES_CLAIM);
+
+            Collection<?> roleList = rawRoles instanceof Collection<?> ? (Collection<?>) rawRoles : null;
 
             Collection<SimpleGrantedAuthority> authorities =
-                    roles == null
+                    roleList == null
                             ? Set.of()
-                            : roles.stream()
+                            : roleList.stream()
+                                .map(Object::toString)
                                 .map(role -> new SimpleGrantedAuthority(
                                         role.startsWith("ROLE_")
                                                 ? role

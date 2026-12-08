@@ -14,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -38,13 +39,30 @@ public class LocationController {
         return ResponseEntity.ok(geolocationService.updateLocation(userId, request));
     }
 
+    @PostMapping("/stream")
+    public ResponseEntity<Void> streamLocation(
+        @AuthenticationPrincipal UUID userId,
+        @Valid @RequestBody LocationUpdateRequest request
+    ) {
+        geolocationService.streamLocation(userId, request);
+        return ResponseEntity.accepted().build();
+    }
+
+    @GetMapping("/tile/{tilePrefix}")
+    @PreAuthorize("hasAnyRole('RESPONDER', 'ADMIN')")
+    public ResponseEntity<java.util.List<LocationResponse>> findByTilePrefix(
+        @PathVariable String tilePrefix
+    ) {
+        return ResponseEntity.ok(geolocationService.findByTilePrefix(tilePrefix));
+    }
+
     @GetMapping("/me")
     public ResponseEntity<LocationResponse> getOwnLocation(@AuthenticationPrincipal UUID userId) {
         return ResponseEntity.ok(geolocationService.getOwnLocation(userId));
     }
 
     @GetMapping("/responders/nearby")
-    @PreAuthorize("hasAnyRole('RESPONDER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('USER', 'RESPONDER', 'ADMIN')")
     public ResponseEntity<NearbyRespondersResponse> findNearbyResponders(
         @RequestParam @NotNull @DecimalMin("-90.0") @DecimalMax("90.0") Double latitude,
         @RequestParam @NotNull @DecimalMin("-180.0") @DecimalMax("180.0") Double longitude,

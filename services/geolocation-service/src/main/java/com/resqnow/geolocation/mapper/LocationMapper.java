@@ -45,6 +45,11 @@ public final class LocationMapper {
     }
 
     public static NearbyResponderResponse toNearbyResponderResponse(NearbyResponderProjection projection) {
-        return new NearbyResponderResponse(projection.getResponderId(), projection.getDistanceMeters());
+        return new NearbyResponderResponse(
+            projection.getResponderId(),
+            projection.getDistanceMeters(),
+            projection.getLatitude(),
+            projection.getLongitude()
+        );
     }
 }

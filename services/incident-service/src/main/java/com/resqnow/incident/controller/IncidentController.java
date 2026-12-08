@@ -4,8 +4,11 @@ import com.resqnow.incident.dto.request.CreateIncidentRequest;
 import com.resqnow.incident.dto.request.UpdateResponderStatusRequest;
 import com.resqnow.incident.dto.response.IncidentResponderResponse;
 import com.resqnow.incident.dto.response.IncidentResponse;
+import com.resqnow.incident.dto.response.IncidentTrackingResponse;
+import com.resqnow.incident.enums.RiskLevel;
 import com.resqnow.incident.model.CurrentUser;
 import com.resqnow.incident.service.IncidentService;
+import tools.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -40,14 +43,32 @@ public class IncidentController {
     @PostMapping
     public ResponseEntity<IncidentResponse> create(
         @AuthenticationPrincipal UUID userId,
-        @Valid @RequestBody CreateIncidentRequest request
+        @Valid @RequestBody CreateIncidentRequest request,
+        Authentication authentication
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(incidentService.createIncident(userId, request));
+        IncidentResponse created = incidentService.createIncident(userId, request);
+        IncidentResponse body = CurrentUser.isResponderOrAdmin(authentication)
+            ? created
+            : created.withoutZoneDetails();
+        return ResponseEntity.status(HttpStatus.CREATED).body(body);
     }
 
     @GetMapping("/my")
-    public ResponseEntity<List<IncidentResponse>> getMyIncidents(@AuthenticationPrincipal UUID userId) {
-        return ResponseEntity.ok(incidentService.getMyIncidents(userId));
+    public ResponseEntity<List<IncidentResponse>> getMyIncidents(
+        @AuthenticationPrincipal UUID userId,
+        Authentication authentication
+    ) {
+        List<IncidentResponse> list = incidentService.getMyIncidents(userId);
+        if (!CurrentUser.isResponderOrAdmin(authentication)) {
+            list = list.stream().map(IncidentResponse::withoutZoneDetails).toList();
+        }
+        return ResponseEntity.ok(list);
+    }
+
+    @GetMapping("/interventions")
+    @PreAuthorize("hasAnyRole('RESPONDER', 'ADMIN')")
+    public ResponseEntity<List<IncidentResponse>> getMyInterventions(@AuthenticationPrincipal UUID responderId) {
+        return ResponseEntity.ok(incidentService.getMyInterventions(responderId));
     }
 
     @GetMapping("/nearby")
@@ -60,12 +81,47 @@ public class IncidentController {
         return ResponseEntity.ok(incidentService.findActiveIncidentsNearby(latitude, longitude, radiusKm));
     }
 
+    @GetMapping("/in-zone")
+    @PreAuthorize("hasAnyRole('RESPONDER', 'ADMIN')")
+    public ResponseEntity<List<IncidentResponse>> findInRiskZone(
+        @RequestParam(required = false) UUID zoneId,
+        @RequestParam(required = false) RiskLevel riskLevel,
+        @RequestParam(defaultValue = "false") boolean includeResolved
+    ) {
+        return ResponseEntity.ok(incidentService.findIncidentsInZone(zoneId, riskLevel, includeResolved));
+    }
+
+    @GetMapping("/{incidentId}/security-perimeter")
+    public ResponseEntity<JsonNode> getSecurityPerimeter(
+        @PathVariable UUID incidentId,
+        @RequestParam(defaultValue = "500") @DecimalMin("10.0") @DecimalMax("10000.0") Double bufferMeters,
+        Authentication authentication
+    ) {
+        return ResponseEntity.ok(
+            incidentService.getSecurityPerimeter(incidentId, bufferMeters, CurrentUser.from(authentication))
+        );
+    }
+
+    @GetMapping("/{incidentId}/tracking")
+    public ResponseEntity<IncidentTrackingResponse> getTracking(
+        @PathVariable UUID incidentId,
+        Authentication authentication
+    ) {
+        return ResponseEntity.ok(
+            incidentService.getTracking(incidentId, CurrentUser.from(authentication))
+        );
+    }
+
     @GetMapping("/{incidentId}")
     public ResponseEntity<IncidentResponse> getById(
         @PathVariable UUID incidentId,
         Authentication authentication
     ) {
-        return ResponseEntity.ok(incidentService.getIncident(incidentId, CurrentUser.from(authentication)));
+        IncidentResponse incident = incidentService.getIncident(incidentId, CurrentUser.from(authentication));
+        if (!CurrentUser.isResponderOrAdmin(authentication)) {
+            incident = incident.withoutZoneDetails();
+        }
+        return ResponseEntity.ok(incident);
     }
 
     @GetMapping("/{incidentId}/responders")

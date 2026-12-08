@@ -27,17 +27,23 @@ public class AuthController {
     public ResponseEntity<AuthResponse> register(
         @Valid @RequestBody RegisterRequest request,
         HttpServletRequest httpRequest,
-        @RequestHeader("X-Device-Id") String deviceId,
+        @RequestHeader(value = "X-Device-Id", required = false) String deviceId,
         @RequestHeader(value = "X-Device-Name", required = false)
         String deviceName,
-        @RequestHeader("X-Platform") String platform
+        @RequestHeader(value = "X-Platform", required = false) String platform
     ) {
+        String finalDeviceId = (deviceId != null && !deviceId.isBlank())
+            ? deviceId : UUID.randomUUID().toString();
+        String finalPlatform = (platform != null && !platform.isBlank())
+            ? platform : "MOBILE";
+        String finalDeviceName = (deviceName != null && !deviceName.isBlank())
+            ? deviceName : "Mobile App";
 
         AuthResponse response = authService.register(
             request,
-            deviceId,
-            deviceName,
-            platform,
+            finalDeviceId,
+            finalDeviceName,
+            finalPlatform,
             getClientIp(httpRequest)
         );
 
